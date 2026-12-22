@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Project X — A private society</title>
+<meta name="description" content="Sixteen people, one house, one week. The next ten years are what we get out of it.">
+<link rel="icon" href="assets/crown.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#society">Skip to the society</a>
+<header id="mast">
+  <button id="menu" aria-expanded="false" aria-label="Open menu" aria-controls="index"><span class="bars" aria-hidden="true"></span><span id="menuword">Menu</span></button>
+  <a id="home" href="#top" aria-label="Project X, back to the table"><img id="emblem" src="assets/crown.svg" width="70" height="35" alt=""></a>
+  <button data-intro class="apply"><span>Introduce yourself</span><span>Join us</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11L11 1M1 1H11V11"/></svg></button>
+</header>
+<dialog id="index" aria-label="Menu">
+ <button class="close" id="closeIndex" aria-label="Close menu"></button>
+ <nav>
+ <a href="#top" id="tableLink">Pick a seat</a>
+ <a href="#society">The society</a>
+ <a href="#week">One week</a>
+ <a href="#years">The next ten years</a>
+ <a href="#questions">Questions</a>
+ <button data-intro>Introduce yourself <i>↗</i></button>
+ </nav>
+</dialog>
+<main>
+<section id="top">
+ <h1 class="sr">Project X</h1>
+ <div class="fallback" aria-hidden="true"><img src="assets/wordmark.svg" alt=""><img id="dinner" src="assets/table.webp" fetchpriority="high" width="1536" height="1024" alt=""></div>
+ <canvas id="cover" aria-hidden="true"></canvas>
+ <button type="button" id="pick" aria-label="Choose a seat to read a dinner question" aria-describedby="instructions"></button>
+ <span id="instructions" class="sr">Select any guest, or press Enter for the first question. Use the left and right arrow keys to move around the table and Escape to close.</span>
+ <div id="seatQuestion" aria-live="polite" hidden><p id="prompt"></p>
+   <div class="turn"><button id="prevSeat" aria-label="Previous seat">←</button><span id="number"></span><button id="nextSeat" aria-label="Next seat">→</button><button id="endSeat" aria-label="Leave the table">Close</button></div>
+ </div>
+ <p id="caption">A private society of exceptionally <br>curious young people.</p>
+ <button id="sound" aria-pressed="false"><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></span><span id="volume">Sound off</span></button>
+ <a href="#society" class="down">The society <svg aria-hidden="true" viewBox="0 0 12 16"><path d="M6 0V15M1 10L6 15L11 10"/></svg></a>
+ <span aria-hidden="true" id="hint">Pick a seat</span>
+</section>
+<div id="paper">
+ <svg id="thread" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path id="stroke" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.17" /></svg>
+ <section class="spread" id="society" aria-label="The society">
+   <div class="copy">
+    <h2>Sixteen people.<br>One <em>house.</em></h2>
+    <p>The idea is pretty simple. Find sixteen exceptionally curious young people who would otherwise take years to meet. Give them a week together.</p>
+    <p>Bring the thing you’ve been working on in secret. Or come empty-handed. We’re just as interested in what you’re stuck on.</p>
+    <p>One rule at dinner. Whatever you hear at the table stays there.</p>
+    <button class="inkLink" id="firstDinner">Pick a seat at the table <span>↗</span></button>
+   </div>
+   <div class="print" id="gift"><img id="plates" src="assets/plates.webp" alt="An engraved hand offering wildflowers" width="1536" height="1024"></div>
+ </section>
+ <section class="spread reverse" id="week" aria-label="One week">
+  <div class="copy">
+   <h2>One <em>week.</em></h2>
+   <p class="preface">Here’s how a Wednesday might go.</p>
+   <div id="day">
+    <details name="day" open><summary><time>8 am</time> Out the door</summary><p>Half the house goes for a run. The other half walks to the bakery. Whoever gets back first makes the coffee.</p></details>
+    <details name="day"><summary><time>11 am</time> Split in two</summary><p>Eight of us visit a workshop. Eight head to a studio. We ask the person who works there to show us the thing that broke last week.</p></details>
+    <details name="day"><summary><time>3 pm</time> Left alone</summary><p>Three hours to yourself. Work, disappear into a book, take the long way home. Leave a note on the kitchen table if you want company.</p></details>
+    <details name="day"><summary><time>8 pm</time> An extra chair</summary><p>One guest comes for dinner. They bring an object they’ve kept for years and tell us why. After the dishes, we play Impostor.</p></details>
+   </div>
+  </div>
+  <div class="print" id="objects" aria-hidden="true"><div class="relic" data-plate="1"></div><div class="relic" data-plate="0"></div><div class="relic" data-plate="2"></div><div class="relic" data-plate="3"></div></div>
+ </section>
+ <section class="spread" id="years" aria-label="The next ten years">
+  <div class="copy">
+   <h2>The next<br><em>ten years.</em></h2>
+   <p>The week is how we meet. The next ten years are what we get out of it.</p>
+   <p>Once a month, whoever lives in the same city sits down for dinner. Once a year, we find a house somewhere else in the world and get everyone back together.</p>
+   <p>In between, we keep a private library of questions and unfinished work. When you pick something up again three years later, you’ll know who to call.</p>
+  </div>
+  <div class="print" id="bird" role="img" aria-label="An engraved swallow in flight"></div>
+ </section>
+</div>
+<section id="album" hidden aria-label="Photographs from the house"><figure><img id="moment" alt=""><figcaption><button id="backPhoto" aria-label="Previous photograph">←</button><span id="label" aria-live="polite"></span><button id="nextPhoto" aria-label="Next photograph">→</button></figcaption></figure></section>
+<section id="questions">
+ <div><h2>Questions</h2>
+ <details><summary>Who gets a seat?</summary><p>We look for people who’ve gone unusually deep into something and still ask good questions about everyone else’s work. You can introduce yourself directly. You don’t need a nomination.</p></details>
+ <details><summary>Do I need to be building a company?</summary><p>No. A film you keep recutting, a proof you’re stuck on, or a telescope you ground by hand would make for a good conversation. There’s no pitch at the end.</p></details>
+ <details><summary>Where and when?</summary><p>We’re choosing the first house. We’ll share the city and dates before anyone commits. The address stays between the people attending.</p></details>
+ <details><summary>What will it cost?</summary><p>We’re working to cover the house, food and travel. We’ll confirm exactly what’s covered before invitations go out. A sponsor can’t buy a seat.</p></details>
+ <details><summary>Who knows I’m there?</summary><p>The people in the house. We won’t publish a guest list or record dinner. A photograph only goes up if everyone in it agrees.</p></details>
+ <details><summary>What if I don’t get a seat?</summary><p>You can still ask for an introduction. If two people should meet, we’ll ask each of them before sharing their cards. Your answers stay private.</p></details>
+ </div>
+</section>
+<section id="join" aria-label="Introduction">
+ <div class="print" id="taper" aria-hidden="true"></div>
+ <button data-intro>Introduce <em>yourself</em><span>↗</span></button>
+ <p>Make a private introduction card.</p>
+</section>
+</main>
+<footer><a href="#top"><img src="assets/crown.svg" width="68" height="34" alt="Project X"></a><a href="#top">Back to the table ↑</a></footer>
+<dialog id="intro" aria-labelledby="modalTitle">
+<button class="close" id="dismiss" aria-label="Close introduction"></button>
+<div class="sheet">
+<div id="stepLabel" class="kicker">Project X</div><h2 id="modalTitle" tabindex="-1">Introduce yourself</h2>
+<form id="application">
+<fieldset id="answers">
+<p class="introcopy">Draft your answers here. Applications haven’t opened yet. You can save a copy on your device.</p>
+<label for="curious">What have you spent a ridiculous amount of time on that nobody asked you to do?</label>
+<textarea id="curious" name="curious" rows="3" maxlength="1100" required></textarea>
+<label for="question">What’s one question you’d bring to dinner?</label>
+<textarea id="question" rows="2" maxlength="400" required></textarea>
+<div class="actions"><button type="button" class="plain" id="example">Try an example</button><button class="button paper" type="submit">Make a card</button></div>
+</fieldset>
+<fieldset id="details" hidden disabled>
+<p class="introcopy">Choose what someone else gets to see. Your answers from the last page stay private.</p>
+<label for="alias">Name or alias</label><input id="alias" autocomplete="off" maxlength="32" required>
+<label for="bio">A little about you</label><textarea id="bio" rows="3" maxlength="190" required></textarea>
+<label for="meet">Who would you love to meet? <small>Optional</small></label><input id="meet" maxlength="86">
+<fieldset id="ornaments"><legend>Choose an illustration</legend></fieldset>
+<label for="opt" class="box"><input id="opt" type="checkbox">I’d be open to an introduction even if I don’t get a seat.</label>
+<div class="actions"><button class="plain" type="button" id="prev">Back</button><button class="button paper" type="submit">Preview card</button></div>
+</fieldset>
+<div id="preview" hidden>
+<canvas id="artcard" width="1400" height="930" role="img" aria-label="Introduction card"></canvas>
+<div id="cardtext" class="sr"></div>
+<p class="introcopy" id="choice"></p><p class="introcopy">Nothing has been submitted. Save the card to share on its own or keep a private copy of all your answers.</p>
+<div class="actions"><button type="button" class="plain" id="edit">Edit card</button><button type="button" class="plain" id="saveText">Save answers</button><button type="button" class="button paper" id="saveCard">Save card</button></div>
+</div>
+</form>
+</div></dialog>
+<script src="letter.js"></script>
+<script src="engraving.js"></script>
+<script src="nocturne.js"></script>
+<script src="photos.js"></script>
+<script src="main.js"></script>
+<script src="card.js"></script>
+</body>
+</html>
