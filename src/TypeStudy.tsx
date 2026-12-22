@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 const editions = ['original', 'ephesis', 'carattere', 'fell'] as const
 export type Edition = (typeof editions)[number]
-export const study = location.pathname.endsWith('/type.html')
+export const study = document.documentElement.hasAttribute('data-type-study')
 export function initialEdition(): Edition {
   const selected = new URLSearchParams(location.search).get('type')
   return (study && editions.find((name) => name === selected)) || 'ephesis'

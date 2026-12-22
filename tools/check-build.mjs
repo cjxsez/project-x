@@ -25,6 +25,7 @@ for (const entry of [
   const file = check(entry)
   const source = readFileSync(file, 'utf8')
   if (entry.startsWith('letter/') && entry.endsWith('.html')) {
+    assert.equal(source.includes('data-type-study'), entry === 'letter/type.html')
     assert.match(source, /<div id="root">/)
     assert.match(source, /<script type="module"[^>]+src="[^"]+\.js"/)
   }
