@@ -1,5 +1,8 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
+import { acceptanceSchema, changeAcceptance, deliver, type SendAcceptance } from './acceptances.ts'
+export { readAcceptance, type SendAcceptance } from './acceptances.ts'
+
 const statuses = ['unreviewed', 'shortlisted', 'accepted', 'waitlisted', 'declined']
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 // Match the single-address syntax used by the browser's email field.
@@ -23,6 +26,7 @@ export async function initLetters(db: D1Database): Promise<void> {
            CHECK (status IN ('unreviewed','shortlisted','accepted','waitlisted','declined')),
        version INTEGER NOT NULL DEFAULT 1
      )`,
+    ...acceptanceSchema,
     'CREATE INDEX IF NOT EXISTS letters_created ON letters (created_at DESC, id DESC)',
     `CREATE TABLE IF NOT EXISTS reviewer_notes (
        letter_id TEXT NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
@@ -136,8 +140,9 @@ export async function writeLetter(
 }
 
 const columns = `l.id, l.name, l.email, l.made, l.risk, l.ps, l.stamp, l.created_at AS createdAt,
-  l.status, l.version, coalesce(n.note, '') AS note`
-const mailbox = `FROM letters l LEFT JOIN reviewer_notes n ON n.letter_id = l.id AND n.reviewer = ?1`
+  l.status, l.version, coalesce(n.note, '') AS note, a.delivery, coalesce(a.message,'') AS message`
+const mailbox = `FROM letters l LEFT JOIN reviewer_notes n ON n.letter_id = l.id AND n.reviewer = ?1
+  LEFT JOIN acceptances a ON a.letter_id = l.id`
 
 export async function listLetters(
   db: D1Database,
@@ -181,38 +186,70 @@ export async function updateLetter(
   request: Request,
   reviewer: string,
   id: string,
+  send?: SendAcceptance,
 ): Promise<Response> {
-  const { status, note, version } = await body(request)
+  const {
+    status,
+    note,
+    version,
+    message = '',
+    retry = false,
+    sendEmail = false,
+  } = await body(request)
   if (
     !uuid.test(id) ||
     typeof status !== 'string' ||
     !statuses.includes(status) ||
     !text(note, 4000, true) ||
+    !text(message, 500, true) ||
+    typeof retry !== 'boolean' ||
+    typeof sendEmail !== 'boolean' ||
+    (retry && status !== 'accepted') ||
     typeof version !== 'number' ||
     !Number.isSafeInteger(version) ||
+    version >= Number.MAX_SAFE_INTEGER ||
     version < 1
   ) {
-    return error(400, 'Check your status and notes.')
+    return error(400, 'Check your status, message and notes.')
   }
-  // Both mutations check the original version before it advances. A stale
-  // reviewer sees the latest status and only their own note, with no writes.
-  const [, updated, current] = await db.batch([
+  const attempt = crypto.randomUUID()
+  // Guard all three writes with the same version. A retry that lost the
+  // delivery claim must not change the status, note or version.
+  const target = `WHERE id = ?3 AND version = ?4 AND (?5 IS NULL OR EXISTS
+    (SELECT 1 FROM acceptances WHERE letter_id = ?3 AND attempt_id = ?5))`
+  const guard = retry ? attempt : null
+  const read = db.prepare(`SELECT ${columns} ${mailbox} WHERE l.id = ?2`).bind(reviewer, id)
+  const [claim, , updated, current] = await db.batch<Record<string, unknown>>([
+    changeAcceptance(
+      db,
+      id,
+      version,
+      status === 'accepted',
+      message.trim().replace(/[\r\n]+/g, ' '),
+      retry,
+      attempt,
+    ),
     db
       .prepare(
         `INSERT INTO reviewer_notes (letter_id,reviewer,note)
-      SELECT id, ?1, ?2 FROM letters WHERE id = ?3 AND version = ?4
+      SELECT id, ?1, ?2 FROM letters ${target}
       ON CONFLICT(letter_id,reviewer) DO UPDATE SET note = excluded.note`,
       )
-      .bind(reviewer, note, id, version),
+      .bind(reviewer, note, id, version, guard),
     db
-      .prepare(
-        `UPDATE letters SET status = ?1, version = version + 1
-      WHERE id = ?2 AND version = ?3 RETURNING id`,
-      )
-      .bind(status, id, version),
-    db.prepare(`SELECT ${columns} ${mailbox} WHERE l.id = ?2`).bind(reviewer, id),
+      .prepare(`UPDATE letters SET status=?1,version=?2 ${target} RETURNING id`)
+      .bind(status, version + 1, id, version, guard),
+    read,
   ])
-  const letter = current.results[0]
+  const letter = current.results[0] as { name: string; email: string } | undefined
   if (!letter) return error(404, 'No such letter.')
-  return Response.json({ letter }, { status: updated.results.length ? 200 : 409 })
+  if (!updated.results.length) return Response.json({ letter }, { status: 409 })
+  const deliveryId = claim.results[0]?.delivery_id
+  if (typeof deliveryId !== 'string') return Response.json({ letter })
+  // Older open tabs have a plain Save review button. Only a deliberate send
+  // from the new reader may contact an applicant. Legacy decisions are retryable.
+  await deliver(db, deliveryId, attempt, letter, sendEmail ? send : undefined)
+  const latest = await read.first<{ version: number }>()
+  if (!latest) return error(404, 'No such letter.')
+  return Response.json({ letter: latest }, { status: latest.version === version + 1 ? 200 : 409 })
 }

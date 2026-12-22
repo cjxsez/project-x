@@ -1,0 +1,39 @@
+.correspondence #home .front .title {
+  width: 82%;
+  left: 9%;
+  top: 56%;
+  transform: translateY(-50%);
+  line-height: 1.18;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.correspondence .invitation h1 {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.correspondence .long-salutation {
+  --intro: clamp(34px, 10cqw, 48px);
+}
+.correspondence .personal-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.correspondence .delivery-status {
+  text-align: center;
+  text-wrap: balance;
+}
+.delivery-status .sheet {
+  width: min(100%, 445px);
+  padding: clamp(40px, 6vw, 58px) clamp(34px, 6vw, 49px);
+}
+.delivery-status p {
+  margin-top: 1em;
+}
+.delivery-status button {
+  min-height: 44px;
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  outline-color: var(--red);
+}

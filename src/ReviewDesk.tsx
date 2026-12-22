@@ -16,7 +16,7 @@ export function SignInMark() {
   )
 }
 
-type Session = { reviewer: string; expires: number }
+type Session = { mailReady: boolean; reviewer: string; expires: number }
 const notices: Record<string, string> = {
   denied: 'This GitHub account doesn’t have a key to the mailbox.',
   cancelled: 'Sign-in was cancelled or expired. Please try again.',
@@ -131,6 +131,7 @@ export function ReviewDesk() {
     return (
       <Mailbox
         key={session.reviewer}
+        mailReady={session.mailReady}
         reviewer={'@' + session.reviewer}
         onLogout={logout}
         onExpire={expire}

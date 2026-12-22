@@ -108,7 +108,7 @@ export function LetterheadCrest() {
   )
 }
 
-export function EnvelopeFront() {
+export function EnvelopeFront({ recipient, stamp }: { recipient?: string; stamp?: number } = {}) {
   return (
     <span className="front stock">
       <svg className="fillet" aria-hidden="true" viewBox="0 0 1000 556" preserveAspectRatio="none">
@@ -127,8 +127,8 @@ export function EnvelopeFront() {
         <use href="#arms" />
       </svg>
       <span className="postage">
-        <span className="stamp companion" data-n="1"></span>
-        <span className="stamp"></span>
+        <span className="stamp companion" data-n={stamp === 1 ? 0 : 1}></span>
+        <span className="stamp" id={recipient ? 'big' : undefined} data-n={stamp}></span>
       </span>
       <svg className="cancel" viewBox="0 0 300 80" aria-hidden="true">
         <path
@@ -143,7 +143,7 @@ export function EnvelopeFront() {
         <use href="#wave" y="39" />
         <use href="#wave" y="52" />
       </svg>
-      <span className="title">Project X</span>
+      <span className="title">{recipient ? <bdi>{recipient}</bdi> : 'Project X'}</span>
       <svg
         className="swash"
         aria-hidden="true"

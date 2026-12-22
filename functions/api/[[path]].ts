@@ -1,8 +1,15 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { digest, finishLogin, logout, sessionFor, site, startLogin } from '../../server/auth.ts'
-import { initLetters, writeLetter, listLetters, updateLetter } from '../../server/letters.ts'
+import { sendAcceptance, mailConfigured, type MailEnv } from '../../server/email.ts'
+import {
+  readAcceptance,
+  initLetters,
+  writeLetter,
+  listLetters,
+  updateLetter,
+} from '../../server/letters.ts'
 
-interface Env {
+interface Env extends MailEnv {
   DB?: D1Database
   GITHUB_CLIENT_SECRET?: string
 }
@@ -21,14 +28,11 @@ async function prepare(db: D1Database) {
       'CREATE TABLE IF NOT EXISTS reviewer_sessions (token_hash TEXT PRIMARY KEY NOT NULL, reviewer TEXT NOT NULL, expires_at INTEGER NOT NULL)',
     ),
     db.prepare(
-      'CREATE TABLE IF NOT EXISTS mailbox_config (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
-    ),
-    db.prepare(
       "INSERT OR IGNORE INTO mailbox_config (key,value) VALUES ('rate_salt',lower(hex(randomblob(32))))",
     ),
     db.prepare("SELECT value FROM mailbox_config WHERE key='rate_salt'"),
   ])
-  salt = setup[3].results[0].value
+  salt = setup[2].results[0].value
   return salt
 }
 
@@ -86,11 +90,19 @@ async function route({ env, request }: Context) {
   }
 
   await prepare(db)
+  if (path === '/api/acceptance' && method === 'POST') {
+    const data = await limited(request)
+    return data ? readAcceptance(db, data) : error(413)
+  }
   if (path === '/api/auth/logout' && method === 'POST') return logout(db, request)
   const user = await sessionFor(db, request)
   if (!user) return error(401)
   if (path === '/api/auth/session' && read)
-    return Response.json({ reviewer: user.login, expires: user.expires })
+    return Response.json({
+      reviewer: user.login,
+      expires: user.expires,
+      mailReady: production && mailConfigured(env),
+    })
   if (path === '/api/letters' && (read || method === 'POST')) {
     if (read) return listLetters(db, request, user.id)
     // Keep search terms out of URLs and web server request logs.
@@ -107,7 +119,15 @@ async function route({ env, request }: Context) {
   const letter = path.match(/^\/api\/letters\/([\da-f-]{36})$/i)
   if (letter && method === 'PATCH') {
     const data = await limited(request)
-    return data ? updateLetter(db, data, user.id, letter[1]) : error(413)
+    return data
+      ? updateLetter(
+          db,
+          data,
+          user.id,
+          letter[1],
+          production ? (mail) => sendAcceptance(env, mail) : undefined,
+        )
+      : error(413)
   }
   return error(404)
 }

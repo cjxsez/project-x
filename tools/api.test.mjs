@@ -4,11 +4,20 @@ import { memoryD1 } from './sqlite.mjs'
 import { site, digest } from '../server/auth.ts'
 
 // Each case gets a fresh Pages isolate, including its per-isolate initialization cache.
-// GitHub responses come exclusively from this stub. No outside services or secrets.
+// Both GitHub and Cloudflare are stubbed. No outside services or secrets.
 async function fixture(t) {
   const { db, sqlite } = memoryD1(t)
   const { onRequest } = await import('../functions/api/[[path]].ts?test=' + crypto.randomUUID())
   const env = { DB: db, GITHUB_CLIENT_SECRET: 'test-only' }
+  const mail = {
+    requests: [],
+    result: {
+      delivered: [letter.email],
+      queued: [],
+      suppressed_recipients: [],
+      permanent_bounces: [],
+    },
+  }
   const provider = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === 'https://github.com/login/oauth/access_token') {
       const exchange = JSON.parse(options.body)
@@ -20,7 +29,14 @@ async function fixture(t) {
       const id = Number(options.headers.Authorization.replace('Bearer mock-', ''))
       return Response.json({ id, login: 'cjxsez' })
     }
-    throw new Error('Unexpected OAuth request')
+    if (
+      String(url) ===
+      `https://api.cloudflare.com/client/v4/accounts/${mailConfig.CF_EMAIL_ACCOUNT_ID}/email/sending/send`
+    ) {
+      mail.requests.push(options)
+      return Response.json({ success: true, result: mail.result })
+    }
+    throw new Error('Unexpected provider request')
   })
 
   async function api(
@@ -79,7 +95,7 @@ async function fixture(t) {
     assert.equal(findCookie(response, 'login'), '__Host-px-login=')
     return findCookie(response, 'session')
   }
-  return { api, env, sqlite, provider, begin, callback, signin }
+  return { api, env, sqlite, provider, begin, callback, signin, mail }
 }
 
 function findCookie(response, kind) {
@@ -103,6 +119,7 @@ const letter = {
   ps: 'A friend.',
 }
 const review = { status: 'accepted', note: 'Call next week', version: 1 }
+const mailConfig = { CF_EMAIL_ACCOUNT_ID: 'ab'.repeat(16), CF_EMAIL_TOKEN: 'test-only-'.repeat(4) }
 
 test('only valid same-origin writes are accepted, and anonymous sessions cannot read or edit', async (t) => {
   const { api, env } = await fixture(t)
@@ -168,6 +185,7 @@ test('both allowed GitHub IDs can review, sharing decisions but keeping notes se
   ]) {
     const session = await (await api('auth/session', { cookie })).json()
     assert.equal(session.reviewer, login)
+    assert.equal(session.mailReady, false)
     assert.ok(session.expires > Date.now())
   }
   const path = 'letters/' + letter.id
@@ -189,6 +207,116 @@ test('both allowed GitHub IDs can review, sharing decisions but keeping notes se
   assert.equal(letters[0].email, letter.email)
   assert.equal(letters[0].note, '')
   assert.equal(letters[0].status, 'accepted')
+})
+
+test('an authorized acceptance emails one private link that opens without a session until revoked', async (t) => {
+  const { api, env, signin, mail, sqlite } = await fixture(t)
+  Object.assign(env, mailConfig)
+  const name = 'O’Neill <img src=x>'
+  const message = 'We would love to see your typesetting.'
+  const path = 'letters/' + letter.id
+  const decision = {
+    method: 'PATCH',
+    json: { ...review, message, sendEmail: true, email: 'override@example.test' },
+  }
+  assert.equal((await api('write', { method: 'POST', json: { ...letter, name } })).status, 201)
+  assert.equal((await api(path, decision)).status, 401)
+  const former = await signin(197847040)
+  sqlite.exec("UPDATE reviewer_sessions SET reviewer='1234'")
+  assert.equal((await api(path, { ...decision, cookie: former })).status, 401)
+  const cookie = await signin(224192609)
+  assert.equal((await api(path, { ...decision, cookie, origin: 'https://other.test' })).status, 403)
+  assert.equal(mail.requests.length, 0)
+
+  const session = await (await api('auth/session', { cookie })).json()
+  assert.equal(session.mailReady, true)
+  assert.ok(!JSON.stringify(session).includes(mailConfig.CF_EMAIL_TOKEN))
+  const saved = await api(path, { ...decision, cookie })
+  assert.equal(saved.status, 200)
+  const inbox = await saved.json()
+  assert.equal(inbox.letter.delivery, 'sent')
+  assert.equal(mail.requests.length, 1)
+  const [request] = mail.requests
+  assert.equal(request.method, 'POST')
+  assert.equal(
+    new Headers(request.headers).get('Authorization'),
+    'Bearer ' + mailConfig.CF_EMAIL_TOKEN,
+  )
+  const email = JSON.parse(request.body)
+  assert.deepEqual(email.to, [letter.email])
+  assert.deepEqual(email.from, { address: 'letters@risingfounder.net', name: 'Project X' })
+  assert.equal(request.redirect, 'error')
+  for (const secret of [
+    name,
+    review.note,
+    letter.id,
+    letter.made,
+    letter.risk,
+    letter.ps,
+    message,
+    mailConfig.CF_EMAIL_TOKEN,
+  ]) {
+    assert.ok(!request.body.includes(secret))
+  }
+  const link = email.text.match(/https:\/\/[^\s]+\/letter\/#accept=([\w-]{43})\b/)
+  assert.ok(link)
+  const [url, token] = link
+  assert.equal(url, site + '/letter/#accept=' + token)
+  assert.ok(email.html.includes(url))
+  assert.ok(!JSON.stringify(inbox).includes(token))
+  const open = { method: 'POST', json: { token } }
+  assert.equal((await api('acceptance', { ...open, origin: 'https://other.test' })).status, 403)
+  assert.equal((await api('acceptance', { ...open, json: { token: letter.id } })).status, 404)
+  const publicLetter = await api('acceptance', open)
+  assert.equal(publicLetter.status, 200)
+  assert.deepEqual(await publicLetter.json(), { name, stamp: letter.stamp, message })
+  const revoke = { method: 'PATCH', cookie, json: { ...review, status: 'waitlisted', version: 2 } }
+  assert.equal((await api(path, revoke)).status, 200)
+  assert.equal((await api('acceptance', open)).status, 404)
+  assert.equal(mail.requests.length, 1)
+})
+
+test('a stale tab saving a decision without the explicit send action cannot send mail', async (t) => {
+  const { api, env, signin, mail } = await fixture(t)
+  Object.assign(env, mailConfig)
+  const cookie = await signin(224192609)
+  await api('write', { method: 'POST', json: letter })
+  const saved = await api('letters/' + letter.id, { cookie, method: 'PATCH', json: review })
+  assert.equal(saved.status, 200)
+  assert.equal((await saved.json()).letter.delivery, 'unavailable')
+  assert.equal(mail.requests.length, 0)
+})
+
+test('missing credentials and localhost never send, and a suppressed address is not marked sent', async (t) => {
+  const { api, env, signin, mail, provider } = await fixture(t)
+  await api('write', { method: 'POST', json: letter })
+  const cookie = await signin(197847040)
+  const calls = provider.mock.callCount()
+  async function decide(version, host = site) {
+    const response = await api('letters/' + letter.id, {
+      method: 'PATCH',
+      cookie,
+      host,
+      origin: host,
+      json: { ...review, version, sendEmail: true, retry: version > 1 },
+    })
+    assert.equal(response.status, 200)
+    return (await response.json()).letter.delivery
+  }
+  assert.equal(await decide(1), 'unavailable')
+  Object.assign(env, mailConfig)
+  assert.equal(await decide(2, 'http://localhost:8788'), 'unavailable')
+  assert.equal(provider.mock.callCount(), calls)
+  mail.result.suppressed_recipients = [letter.email]
+  assert.equal(await decide(3), 'failed')
+  mail.result.suppressed_recipients = []
+  mail.result.delivered = ['other@example.test']
+  assert.equal(await decide(4), 'failed')
+  mail.result.delivered = []
+  mail.result.queued = [letter.email]
+  assert.equal(await decide(5), 'sent')
+  assert.equal(mail.requests.length, 3)
+  assert.equal(new Set(mail.requests.map((request) => JSON.parse(request.body).text)).size, 1)
 })
 
 test('session tokens stay hashed and are revoked on rotation, logout or expiry', async (t) => {

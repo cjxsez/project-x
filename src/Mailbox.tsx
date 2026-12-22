@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { EngravedBorder, EnvelopeBack, LetterheadCrest } from './Stationery'
+import { previewAcceptance } from './preview'
 import './mailbox.css'
 
 const pageSize = 50
@@ -22,10 +23,12 @@ interface Letter {
   createdAt: string
   status: Status
   note: string
+  message: string
+  delivery: 'sent' | 'pending' | 'failed' | 'unavailable' | null
   version: number
 }
 type Results = { letters: Letter[]; total: number }
-type Props = { reviewer: string; onLogout: () => void; onExpire: () => void }
+type Props = { mailReady: boolean; reviewer: string; onLogout: () => void; onExpire: () => void }
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 function letterCount({ letters, total }: Results, offset: number) {
@@ -80,20 +83,50 @@ function LetterPaper({ letter }: { letter: Letter }) {
 }
 
 interface ReaderProps {
+  mailReady: boolean
   letter: Letter
   onUpdate: (letter: Letter) => void
   onExpire: () => void
   onClose: () => void
 }
-function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
+
+function deliveryText(letter: Letter, accepting: boolean, sending: boolean, pending: boolean) {
+  if (sending) return 'Sending the link to '
+  if (accepting) return 'We’ll email a link to '
+  if (letter.delivery === 'sent') return 'Acceptance email sent to '
+  if (pending) return 'Sending the link to '
+  if (letter.delivery === 'pending') return 'Delivery unconfirmed for '
+  return 'Email not sent to '
+}
+
+function Reader({ mailReady, letter, onUpdate, onExpire, onClose }: ReaderProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [status, setStatus] = useState(letter.status)
   const [note, setNote] = useState(letter.note)
+  const [message, setMessage] = useState('')
+  const [blocked, setBlocked] = useState(false)
+  const [pendingExpired, setPendingExpired] = useState<number | null>(null)
   const [conflict, setConflict] = useState<Letter | null>(null)
   const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState<'save' | 'retry' | null>(null)
   const [saved, setSaved] = useState(false)
   const dirty = status !== letter.status || note !== letter.note
+  const accepting = status === 'accepted' && letter.status !== 'accepted'
+  const revoking = status !== 'accepted' && letter.status === 'accepted'
+  const pending = letter.delivery === 'pending' && pendingExpired !== letter.version
+  const canRetry = status === 'accepted' && !accepting && !pending && letter.delivery !== 'sent'
+  const busy = saving !== null
+  const sending = mailReady && (saving === 'retry' || (accepting && busy))
+  const locked = busy || !!conflict
+  // The acceptance is typeset as one paragraph, including in the preview.
+  const outgoing = accepting ? message.trim().replace(/[\r\n]+/g, ' ') : letter.message || ''
+  const submitLabel = accepting
+    ? mailReady
+      ? 'Accept & send letter'
+      : 'Save acceptance without email'
+    : status === 'accepted'
+      ? 'Save private notes'
+      : 'Save review'
   const request = useRef<AbortController | null>(null)
   const review = useRef<HTMLSelectElement>(null)
 
@@ -106,9 +139,23 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
     }
   }, [])
 
+  useEffect(() => {
+    if (letter.delivery !== 'pending') return
+    const timer = window.setTimeout(() => setPendingExpired(letter.version), 60000)
+    return () => window.clearTimeout(timer)
+  }, [letter.delivery, letter.version])
+
+  function preview() {
+    setBlocked(!previewAcceptance({ name: letter.name, stamp: letter.stamp, message: outgoing }))
+  }
+
   function close() {
     if (saving) return
-    if (dirty && !window.confirm('Discard your unsaved changes to this review?')) return
+    if (
+      (dirty || message.trim()) &&
+      !window.confirm('Discard your unsaved changes to this review?')
+    )
+      return
     onClose()
   }
 
@@ -117,30 +164,43 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
   function resolve(latest: Letter, keepEdits: boolean) {
     if (!keepEdits || letter.status === status) setStatus(latest.status)
     if (!keepEdits || letter.note === note) setNote(latest.note)
+    if (!keepEdits || latest.status === 'accepted') setMessage('')
+    setBlocked(false)
     onUpdate(latest)
     setConflict(null)
     review.current?.focus()
   }
 
-  async function save(e: FormEvent<HTMLFormElement>) {
+  function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!dirty || conflict || request.current) return
+    void save(false)
+  }
+
+  async function save(retry: boolean) {
+    if (conflict || request.current || (retry ? !canRetry || dirty : !dirty)) return
     const controller = new AbortController()
     request.current = controller
     const timeout = window.setTimeout(() => controller.abort(), 20000)
-    setSaving(true)
+    setSaving(retry ? 'retry' : 'save')
     setSaved(false)
     setError('')
     try {
       const res = await fetch('/api/letters/' + encodeURIComponent(letter.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, note, version: letter.version }),
+        body: JSON.stringify({
+          status,
+          note,
+          version: letter.version,
+          ...(accepting || retry ? { message: outgoing, sendEmail: mailReady } : {}),
+          ...(retry ? { retry: true } : {}),
+        }),
         cache: 'no-store',
         signal: controller.signal,
       })
       if (res.status === 401 || res.status === 403) return onExpire()
       if (res.status === 404) return setError('This letter is no longer in the mailbox.')
+      if (res.status === 400) return setError('Check the review fields and try again.')
       if (!res.ok && res.status !== 409) throw new Error()
       const { letter: fresh }: { letter: Letter } = await res.json()
       if (fresh.id !== letter.id) throw new Error()
@@ -151,13 +211,19 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
       onUpdate(fresh)
       setStatus(fresh.status)
       setNote(fresh.note)
-      setSaved(true)
+      setMessage('')
+      setBlocked(false)
+      setSaved(!accepting && !retry)
     } catch {
-      setError('Couldn’t confirm your changes. Please try saving again.')
+      setError(
+        accepting || retry
+          ? 'Couldn’t confirm delivery. Refresh the mailbox before trying again.'
+          : 'Couldn’t confirm your changes. Refresh the mailbox to check.',
+      )
     } finally {
       window.clearTimeout(timeout)
-      request.current = null
-      setSaving(false)
+      if (request.current === controller) request.current = null
+      setSaving(null)
     }
   }
 
@@ -173,7 +239,7 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
     >
       <div className="mb-desk">
         <div className="mb-tools">
-          <button type="button" onClick={close} disabled={saving}>
+          <button type="button" onClick={close} disabled={busy}>
             ← Mailbox
           </button>
           <button type="button" className="mb-jump" onClick={() => review.current?.focus()}>
@@ -182,11 +248,12 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
         </div>
         <LetterPaper letter={letter} />
         <form
-          className="mb-review"
-          onSubmit={save}
+          className={status === 'accepted' ? 'mb-review mb-accept' : 'mb-review'}
+          onSubmit={submit}
           onChange={() => {
             setSaved(false)
             setError('')
+            setBlocked(false)
           }}
         >
           <h2 id="mb-writer">
@@ -207,7 +274,7 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
               value={status}
               ref={review}
               onChange={(e) => setStatus(e.target.value as Status)}
-              disabled={saving}
+              disabled={busy}
             >
               <Choices />
             </select>
@@ -216,16 +283,80 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
             Private notes
             <textarea
               value={note}
-              rows={4}
+              rows={status === 'accepted' ? 3 : 4}
               maxLength={4000}
               spellCheck={false}
               autoComplete="off"
-              readOnly={saving}
+              readOnly={busy}
               onChange={(e) => setNote(e.target.value)}
               aria-describedby="mb-note-help"
             />
           </label>
-          <small id="mb-note-help">Hidden from other reviewers.</small>
+          <small id="mb-note-help">Only visible to you in the mailbox.</small>
+          {status === 'accepted' && (
+            <div className="mb-outgoing">
+              {accepting && (
+                <>
+                  <label>
+                    Personal message <span>(optional)</span>
+                    <textarea
+                      className="mb-message"
+                      rows={4}
+                      value={message}
+                      maxLength={500}
+                      readOnly={busy}
+                      autoComplete="off"
+                      onChange={(e) => setMessage(e.target.value)}
+                      aria-describedby="mb-message-help"
+                    />
+                  </label>
+                  <small id="mb-message-help">Appears in their letter. {message.length}/500</small>
+                </>
+              )}
+              <button
+                type="button"
+                className="mb-preview"
+                onClick={preview}
+                title="Opens in a new tab"
+                disabled={locked}
+              >
+                Preview letter <span aria-hidden="true">↗</span>
+              </button>
+              {blocked && <p role="alert">Allow pop-ups to preview the letter.</p>}
+              <div role="status" className="mb-delivery" id="mb-delivery">
+                {!mailReady && (accepting || letter.delivery !== 'sent') ? (
+                  'Email is off. You can save the decision now and send the letter once email is connected.'
+                ) : (
+                  <>
+                    {deliveryText(letter, accepting, sending, pending)}
+                    <bdi>{letter.email}</bdi>.
+                  </>
+                )}
+              </div>
+              {canRetry && mailReady && (
+                <button
+                  className="mb-submit"
+                  type="button"
+                  onClick={() => void save(true)}
+                  aria-describedby="mb-delivery"
+                  disabled={locked || dirty}
+                >
+                  {saving === 'retry'
+                    ? 'Sending…'
+                    : letter.delivery
+                      ? 'Retry email'
+                      : 'Send acceptance email'}
+                </button>
+              )}
+              {canRetry && mailReady && dirty && <small>Save your notes before sending.</small>}
+            </div>
+          )}
+          {revoking && (
+            <p className="mb-revoke" role="alert" id="mb-revoke">
+              Saving this change will disable the link to their letter.
+              {mailReady && ' Accepting them again sends a new email.'}
+            </p>
+          )}
           {conflict && (
             <div className="mb-conflict" role="alert">
               <p>
@@ -246,9 +377,16 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
               </button>
             </div>
           )}
-          <button type="submit" className="mb-submit" disabled={!dirty || saving || !!conflict}>
-            {saving ? 'Saving…' : 'Save review'}
-          </button>
+          {(dirty || status !== 'accepted') && (
+            <button
+              type="submit"
+              className="mb-submit"
+              disabled={!dirty || locked}
+              aria-describedby={accepting ? 'mb-delivery' : revoking ? 'mb-revoke' : undefined}
+            >
+              {saving === 'save' ? (accepting && mailReady ? 'Sending…' : 'Saving…') : submitLabel}
+            </button>
+          )}
           <div role="status">{error || (saved && !dirty ? 'Review saved.' : '')}</div>
         </form>
       </div>
@@ -256,7 +394,7 @@ function Reader({ letter, onUpdate, onExpire, onClose }: ReaderProps) {
   )
 }
 
-export default function Mailbox({ reviewer, onLogout, onExpire }: Props) {
+export default function Mailbox({ mailReady, reviewer, onLogout, onExpire }: Props) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
   const [offset, setOffset] = useState(0)
@@ -428,7 +566,14 @@ export default function Mailbox({ reviewer, onLogout, onExpire }: Props) {
                     <time dateTime={letter.createdAt}>
                       {dateFormat.format(new Date(letter.createdAt))}
                     </time>
-                    <span className="mb-status">{labels[letter.status]}</span>
+                    <span className="mb-status">
+                      {labels[letter.status]}
+                      {letter.status === 'accepted' && letter.delivery !== 'sent' && (
+                        <small>
+                          {letter.delivery === 'pending' ? 'Email pending' : 'Email not sent'}
+                        </small>
+                      )}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -448,7 +593,15 @@ export default function Mailbox({ reviewer, onLogout, onExpire }: Props) {
           </button>
         </div>
       )}
-      {active && <Reader letter={active} onUpdate={update} onClose={close} onExpire={onExpire} />}
+      {active && (
+        <Reader
+          mailReady={mailReady}
+          letter={active}
+          onUpdate={update}
+          onClose={close}
+          onExpire={onExpire}
+        />
+      )}
     </div>
   )
 }
