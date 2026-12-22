@@ -1,10 +1,10 @@
 # Project X
 
-[Open the invitation](https://project-x-society.glacialmagnolia16.chatgpt.site/letter/)
+[Open the invitation](https://project-x-society.pages.dev/letter/)
 
 Sixteen people spend a week together. The invitation opens with a wax seal, and four engraved stamps tell the story of the week. Turn one over, choose it for your reply, then fold and seal the letter.
 
-The invitation and typography study use React 19, TypeScript and Vite. All artwork and fonts load from the site. Replies stay in the open tab. Sealing a letter plays the animation and keeps the draft available to reopen. **Download a copy** saves a printable HTML file. There is no submission endpoint.
+The invitation and typography study use React 19, TypeScript and Vite. All artwork and fonts load from the site. **Seal and send** saves the letter to Cloudflare D1. Writers can reopen the sent copy in the same tab or download a printable HTML file. Drafts remain in memory. The typography study never sends letters.
 
 ## Run locally
 
@@ -12,10 +12,10 @@ Use Node.js 22.12 or newer and npm.
 
 ```sh
 npm ci
-npm run dev
+npm run dev:pages
 ```
 
-Open the local URL printed by Vite. The root opens the invitation.
+Open the URL printed by Wrangler. This builds the site and starts Pages Functions with an isolated local D1 database. Run the command again after frontend changes. For styling with hot reload, use `npm run dev`. Vite alone serves the frontend without the submission API.
 
 | Path | Page |
 | --- | --- |
@@ -23,6 +23,7 @@ Open the local URL printed by Vite. The root opens the invitation.
 | `/letter/#invite` | Read the invitation |
 | `/letter/#week` | Browse the stamps with the arrow keys and turn them over |
 | `/letter/#write` | Write a reply and choose a stamp |
+| `/letter/#admin` | Reviewer sign-in and private mailbox |
 | `/letter/type.html` | Compare four type treatments with keys 1–4 |
 | `/society.html` | Earlier candlelit dinner edition |
 | `/ink/index.html` | Earlier ink study, with Space to pause and R to reset |
@@ -31,12 +32,23 @@ Open the local URL printed by Vite. The root opens the invitation.
 
 ```sh
 npm test
-npm run preview
 ```
 
-The test command runs strict TypeScript checks, builds the site and checks local references in the output. To publish on a static host, run `npm run build` and serve `dist/` with directory indexes enabled. Keep the folder structure intact.
+The tests check the TypeScript build, asset references, submission retries, validation, reviewer permissions, session expiry, search and concurrent reviews. API tests use in-memory SQLite and a simulated GitHub sign-in.
 
-To check the interactions, open the envelope, pick the owl, turn it over and choose **Write with this stamp**. Enter two answers and a signature. Seal the letter, reopen it and check that the answers, signature and stamp remain. With reduced motion enabled, the pages should change without waiting for the folds.
+To check the interactions, open the envelope, pick the owl, turn it over and choose **Write with this stamp**. Use the local D1 build to enter two answers, a signature and an email address. Seal the letter, reopen it and check that the answers, signature and stamp remain. With reduced motion enabled, the pages should change without waiting for the folds.
+
+## Production and reviewer access
+
+Cloudflare Pages builds the main branch with `npm run build` and serves `dist/`. It also compiles the root `functions/` directory. Keep the production D1 binding named `DB` and the encrypted variable `GITHUB_CLIENT_SECRET` in the Pages project settings. Keep both out of preview deployments. The first API request initializes the schema if needed.
+
+The ampersand at the bottom right opens [the mailbox](https://project-x-society.pages.dev/letter/#admin). GitHub sign-in requests public identity only. The API matches immutable GitHub user IDs against the two approved reviewers in `server/auth.ts`. Sessions expire after eight hours and end on sign-out. No GitHub tokens are stored in D1. If the production host changes, update the allowed origin and the GitHub application's exact callback URL together.
+
+Each reviewer sees the shared decision and their own notes. Status changes are internal and send no email. Anyone with direct production database or deployment access may have access to the underlying data. Restrict those permissions accordingly.
+
+- `functions/api/[[path]].ts` handles requests and the production origin check.
+- `server/letters.ts` contains the schema, submission limits, search and review updates.
+- `src/ReviewDesk.tsx` and `src/Mailbox.tsx` contain the sign-in screen, mailbox and letter reader.
 
 ## Working on the invitation
 

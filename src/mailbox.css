@@ -1,0 +1,433 @@
+/* The inbox is lined like a register. Only the envelopes and letters use paper. */
+#main > section:has(> .postbox) {
+  align-self: start;
+}
+.postbox {
+  width: min(960px, 100%);
+  padding: 1svh 0 48px;
+  --rule: 1px solid #dcca9f57;
+  --secondary: #dbceb5;
+  color-scheme: dark;
+}
+.postbox :is(button, a, input, textarea, select):focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 3px;
+}
+.postbox button:not(:disabled):hover,
+.postbox a:hover {
+  color: var(--gold);
+}
+.postbox button:disabled {
+  opacity: 0.56;
+}
+.postbox button:not(.mb-row) {
+  min-height: 44px;
+}
+.mb-top,
+.mb-account,
+.mb-pages,
+.mb-tools {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+.mb-top {
+  margin-bottom: clamp(22px, 4vh, 44px);
+}
+.mb-top h1 {
+  font:
+    italic clamp(40px, 5vw, 62px)/1.13 Garamond,
+    Georgia,
+    serif;
+  scroll-margin-top: 18px;
+  outline: none;
+}
+.mb-account {
+  font-size: 18px;
+  align-items: center;
+}
+.mb-account bdi {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.mb-account button,
+.mb-empty button,
+.mb-conflict button {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.mb-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px clamp(18px, 4vw, 50px);
+  align-items: center;
+}
+.postbox :is(input, select, textarea) {
+  font:
+    19px/1.4 Garamond,
+    Georgia,
+    serif;
+  color: var(--cream);
+  min-width: 0;
+  min-height: 44px;
+  border: none;
+  border-bottom: 1px solid #dcca9f9e;
+  border-radius: 0;
+  background: #10101280;
+  margin: 0;
+  padding: 6px 2px;
+}
+.postbox select {
+  cursor: pointer;
+  padding-right: 12px;
+}
+.postbox option {
+  background: #161517;
+}
+.postbox input::placeholder {
+  color: var(--secondary);
+  font-style: italic;
+}
+.mb-count {
+  margin-top: 25px;
+  color: var(--secondary);
+  font-size: 17px;
+  min-height: 24px;
+}
+.mb-empty {
+  display: grid;
+  justify-items: center;
+  gap: 1em;
+  margin-block: clamp(35px, 9svh, 108px);
+}
+.mb-envelope {
+  display: block;
+  position: relative;
+  aspect-ratio: 1.8;
+  width: min(40vw, 228px);
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 5px 10px #0006);
+}
+.mb-envelope .reverse {
+  transform: none;
+  pointer-events: none;
+}
+.mb-envelope .wax {
+  width: 20%;
+  left: 40%;
+  top: 92%;
+  margin-top: -10%;
+}
+.mb-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 18px;
+  border-top: var(--rule);
+}
+.mb-row {
+  display: grid;
+  position: relative;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 clamp(20px, 4vw, 52px);
+  width: 100%;
+  padding: 22px 5px;
+  text-align: left;
+  border-bottom: var(--rule);
+}
+.mb-sender {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 2.3vw, 28px);
+  line-height: 1.2;
+}
+.mb-row time,
+.mb-sender span {
+  font-size: 17px;
+  color: var(--secondary);
+}
+.mb-details {
+  display: flex;
+  gap: 4px 24px;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.mb-status {
+  min-width: 112px;
+  text-align: right;
+  font-style: italic;
+  color: var(--gold);
+}
+.mb-bundle {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.mb-bundle .mb-envelope {
+  width: 77%;
+  transition: transform 0.48s var(--ease);
+}
+.mb-bundle .stamp {
+  position: absolute;
+  width: 34%;
+  top: 6%;
+  right: 0;
+  transform: rotate(9deg);
+  transition: transform 0.48s var(--ease);
+}
+.mb-list li:nth-child(even) .mb-envelope {
+  transform: rotate(-1deg);
+}
+.mb-list li:nth-child(3n) .stamp {
+  transform: rotate(5deg);
+}
+.mb-list .mb-row:is(:hover, :focus-visible) .mb-envelope {
+  transform: translateY(-4px);
+}
+.mb-list .mb-row:is(:hover, :focus-visible) .stamp {
+  transform: translate(12%, -3%) rotate(14deg);
+}
+
+/* A letter on the left and a separate space for the review on the right. */
+html:has(.mb-reader[open]) {
+  overflow: hidden;
+}
+.mb-reader {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0 var(--sides) 64px;
+  color: var(--cream);
+  overscroll-behavior: contain;
+}
+.mb-reader::backdrop {
+  background: #0c0b0cef;
+  backdrop-filter: blur(10px);
+}
+.mb-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(235px, 25vw, 305px);
+  align-items: start;
+  gap: 0 clamp(40px, 6vw, 90px);
+  max-width: 1030px;
+  margin-inline: auto;
+}
+.mb-tools {
+  grid-column: 1/-1;
+  padding-block: 10px;
+  margin-bottom: 10px;
+  position: sticky;
+  top: 0;
+  background: #0e0e10;
+  z-index: 1;
+}
+.mb-jump {
+  display: none;
+}
+.mb-reader .sheet {
+  width: 100%;
+  padding: 8% 9.7% 11%;
+  overflow-wrap: anywhere;
+  animation: mb-unfold 0.46s var(--ease) both;
+}
+@keyframes mb-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(15px) rotate(-1deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mb-reader .letterhead {
+  justify-content: center;
+}
+.mb-reader .letterhead .postage {
+  right: 1%;
+  top: 5%;
+  width: 17.5%;
+}
+.mb-reader .letterhead .mast:before,
+.mb-reader .letterhead .mast:after {
+  width: 15cqw;
+}
+.mb-reader .sheet p:not(.salute) {
+  color: var(--red);
+  font-size: clamp(18px, 4.2cqw, 23px);
+  line-height: 1.32;
+  margin: 1.1em 0 0;
+}
+.mb-reader .sheet p.mb-answer:not(.salute) {
+  --line: clamp(27px, 6cqw, 34px);
+  color: var(--ink);
+  line-height: var(--line);
+  white-space: pre-wrap;
+  margin-top: 0.4em;
+  background: repeating-linear-gradient(
+    transparent,
+    transparent calc(var(--line) - 1px),
+    #79563247 calc(var(--line) - 1px),
+    #79563247 var(--line)
+  );
+}
+.mb-reader .sheet p.mb-signature:not(.salute) {
+  color: var(--ink);
+  font-style: italic;
+}
+.mb-signature bdi {
+  margin-left: 0.22em;
+  font:
+    clamp(32px, 8.4cqw, 46px)/1.28 var(--hand, Pen),
+    cursive;
+}
+.mb-review {
+  position: sticky;
+  top: 74px;
+  overflow-wrap: anywhere;
+  max-height: calc(100svh - 96px);
+  overflow: auto;
+  margin-inline: -7px;
+  padding: 6px 7px;
+}
+.mb-review h2 {
+  margin-bottom: 4px;
+  font:
+    italic clamp(26px, 2.6vw, 36px)/1.14 Garamond,
+    Georgia,
+    serif;
+}
+.mb-review a {
+  text-decoration-thickness: 1px;
+}
+.mb-review time,
+.mb-review small {
+  display: block;
+  color: var(--secondary);
+  font-size: 16px;
+  margin-top: 8px;
+}
+.mb-review label {
+  margin-top: 30px;
+  color: var(--gold);
+  font:
+    italic 21px/1.25 Garamond,
+    Georgia,
+    serif;
+}
+.mb-review select,
+.mb-review textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.mb-review textarea {
+  resize: vertical;
+  min-height: 96px;
+  overflow: auto;
+  padding: 7px;
+  background: #dcca9f0a;
+  border: var(--rule);
+}
+.mb-conflict {
+  margin-top: 18px;
+}
+.mb-conflict :is(p, details) {
+  font-size: 17px;
+  margin-block: 8px;
+}
+.mb-conflict summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.mb-conflict details p {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.mb-conflict button {
+  font-size: 17px;
+  margin-right: 14px;
+}
+.mb-submit {
+  display: block;
+  color: var(--cream);
+  border-block: 1px solid var(--gold);
+  margin-top: 24px;
+  width: 100%;
+}
+.mb-review [role='status'] {
+  color: var(--gold);
+  margin-top: 10px;
+  min-height: 1.4em;
+  font-size: 18px;
+}
+
+@media (max-width: 800px) {
+  .mb-desk {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 610px;
+  }
+  .mb-jump {
+    display: block;
+  }
+  .mb-review {
+    position: static;
+    max-height: none;
+    margin-top: 30px;
+  }
+  .mb-review select {
+    scroll-margin-top: 180px;
+  }
+  .mb-row {
+    grid-template-columns: 105px minmax(0, 1fr) auto;
+    gap: 0 20px;
+  }
+}
+@media (max-width: 640px) {
+  .mb-top {
+    gap: 2px 14px;
+  }
+  .mb-account {
+    gap: 0 16px;
+    font-size: 16px;
+  }
+  .mb-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mb-filters input {
+    grid-column: 1/-1;
+  }
+  .mb-row {
+    grid-template-columns: min(21vw, 92px) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 4px 18px;
+    padding: 18px 0;
+  }
+  .mb-bundle {
+    grid-row: span 2;
+  }
+  .mb-sender {
+    gap: 3px;
+  }
+  .mb-sender span,
+  .mb-row time,
+  .mb-status {
+    font-size: 16px;
+  }
+  .mb-details {
+    gap: 2px 8px;
+  }
+  .mb-status {
+    min-width: 0;
+  }
+}

@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#0e0e10">
 <style>body{background:#0e0e10;color:#f8efda}a{color:inherit}</style>
 <script>
-const page = /^#(home|invite|week|write|sealed)$/.test(location.hash)||!location.hash ? 'letter/' : 'society.html'
+const page = /^#(home|invite|week|write|sealed|admin)$/.test(location.hash)||!location.hash ? 'letter/' : 'society.html'
 location.replace(page+location.search+location.hash)
 </script>
 <a href="letter/">Open the letter</a>

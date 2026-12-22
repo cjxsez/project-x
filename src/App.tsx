@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArtDefs, EnvelopeFront, EnvelopeBack, LetterheadCrest, EngravedBorder } from './Stationery'
+import { ReviewDesk, SignInMark } from './ReviewDesk'
 import { Album } from './Album'
 import { Reply, SaveCopy } from './Reply'
 import { initialEdition, study, TypeStudy } from './TypeStudy'
@@ -7,12 +8,13 @@ import { setupGold } from './gold'
 import { bindLivingPost, type LivingPost } from './living'
 import { captureDraft, closeEnvelope, openEnvelope, type Draft } from './folds'
 
-const pages = ['home', 'invite', 'week', 'write', 'sealed'] as const
+const pages = ['home', 'invite', 'week', 'write', 'sealed', 'admin'] as const
 type Page = (typeof pages)[number]
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
 function currentPage(sealed: boolean): Page {
   const page = pages.find((name) => location.hash === '#' + name) ?? 'home'
+  if (page === 'admin' && study) return 'home'
   return page === 'sealed' && !sealed ? 'write' : page
 }
 function Header({ page }: { page: Page }) {
@@ -91,7 +93,11 @@ function Sealed({ active }: { active: boolean }) {
         <EnvelopeBack outgoing />
       </div>
       <h1>Sealed.</h1>
-      <p>Nothing was sent. Download a copy before you close this tab.</p>
+      <p>
+        {study
+          ? 'This is a preview. Your letter stays in this tab.'
+          : 'Your letter has reached Project X.'}
+      </p>
       <div className="options">
         <a href="#write">Reopen letter</a>
         <SaveCopy />
@@ -223,6 +229,7 @@ export default function App() {
     sealed.current = false
   }
   function select(n: number) {
+    if (sealed.current && !study) return
     edit()
     setStamp(n)
   }
@@ -272,7 +279,13 @@ export default function App() {
             edition={edition}
           />
           <Sealed active={page === 'sealed'} />
+          {page === 'admin' && (
+            <section id="admin" tabIndex={-1} aria-label="Reviewer mailbox">
+              <ReviewDesk />
+            </section>
+          )}
         </main>
+        {!study && page !== 'admin' && !opening && !draft && <SignInMark />}
       </div>
       {study && (
         <TypeStudy edition={edition} onChange={setEdition} busy={opening || draft !== null} />

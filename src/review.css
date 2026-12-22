@@ -1,0 +1,81 @@
+.sign-in-mark {
+  position: fixed;
+  right: max(14px, calc(var(--sides) - 12px));
+  bottom: max(16px, 3.5svh, env(safe-area-inset-bottom));
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font:
+    italic 33px/1 Garamond,
+    Georgia,
+    serif;
+  color: var(--gold);
+  opacity: 0.82;
+}
+.sign-in-mark span {
+  transition: transform 0.45s var(--ease);
+}
+.sign-in-mark:is(:hover, :focus-visible) {
+  opacity: 1;
+  color: var(--cream);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sign-in-mark:is(:hover, :focus-visible) span {
+    transform: rotate(-9deg) scale(1.14);
+  }
+}
+#admin .keycard {
+  container-type: inline-size;
+  width: min(100%, 480px);
+  padding: clamp(40px, 6vw, 58px) clamp(30px, 5vw, 54px);
+  text-align: center;
+  text-wrap: balance;
+}
+#admin .keycard .mast {
+  display: flex;
+  margin: 0 auto 20px;
+}
+.keycard h1 {
+  color: var(--ink);
+  font:
+    clamp(50px, 17cqw, 74px)/1.08 Ephesis,
+    cursive;
+}
+.keycard p {
+  font-size: clamp(18px, 5cqw, 21px);
+  margin: 0.6em 0 1em;
+}
+.keycard :is(button, a) {
+  color: var(--red);
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  text-decoration-thickness: 1px;
+  padding: 9px 3px;
+  outline-color: var(--red);
+}
+@media (max-width: 849px) {
+  .sign-in-mark {
+    right: 4px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  #frame:has(
+      #write:not([hidden]),
+      #invite:not([hidden]),
+      #week:not([hidden]),
+      #sealed:not([hidden])
+    )
+    .sign-in-mark {
+    position: absolute;
+  }
+  #main:has(
+    #write:not([hidden]),
+    #week:not([hidden]),
+    #invite:not([hidden]),
+    #sealed:not([hidden])
+  ) {
+    padding-bottom: 56px;
+  }
+}

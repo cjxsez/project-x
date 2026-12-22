@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Tray, flyStamp, type Ink } from './Album'
 import { EngravedBorder, LetterheadCrest } from './Stationery'
 import { downloadLetter } from './download'
+import { study } from './TypeStudy'
+import './reply.css'
 
 export function SaveCopy() {
   const [label, setLabel] = useState('Download a copy')
@@ -37,6 +39,46 @@ function fit(field: HTMLTextAreaElement) {
   field.style.height = field.scrollHeight + 'px'
 }
 
+function letterContents(form: HTMLFormElement, stamp: number) {
+  const read = (id: string) =>
+    form.querySelector<HTMLInputElement | HTMLTextAreaElement>('#' + id)!.value.trim()
+  return {
+    name: read('name'),
+    email: read('email'),
+    made: read('made'),
+    risk: read('risk'),
+    ps: read('ps'),
+    stamp,
+  }
+}
+
+const unconfirmed = 'We couldn’t confirm delivery. Your letter is still here. Please try again.'
+
+async function deliver(body: string): Promise<string | null> {
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 20000)
+  try {
+    const response = await fetch('/api/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: controller.signal,
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+    })
+    if (response.status === 429) return 'Please wait a few minutes before sending again.'
+    if (response.status === 400 || response.status === 422)
+      return 'Check your answers, signature and email, then try again.'
+    if (!response.ok || (await response.json())?.ok !== true) return unconfirmed
+    return null
+  } catch {
+    return unconfirmed
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
 interface Props {
   active: boolean
   motion: boolean
@@ -51,6 +93,13 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
   const form = useRef<HTMLFormElement>(null)
   const target = useRef<HTMLSpanElement>(null)
   const flight = useRef<(() => void) | undefined>(undefined)
+  const attempt = useRef<{ contents: string; id: string } | null>(null)
+  const locked = useRef(false)
+  const [fixedStamp, setFixedStamp] = useState<number | null>(null)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const readOnly = fixedStamp !== null
+  const pending = readOnly && !sent
   useLayoutEffect(() => {
     if (!active) return
     function reflow() {
@@ -67,9 +116,39 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
   }, [active, edition, motion])
 
   function choose(i: number, source: HTMLButtonElement) {
+    if (locked.current) return
     flight.current?.()
     if (motion && target.current) flight.current = flyStamp(source, target.current, i, ink)
     onStamp(i)
+  }
+
+  async function send(sheet: HTMLFormElement) {
+    if (locked.current || !active) return
+    if (study) {
+      onSeal()
+      return
+    }
+
+    const letter = letterContents(sheet, stamp)
+    const contents = JSON.stringify(letter)
+    // A lost acknowledgement may mean the letter already reached D1. Reuse
+    // its original identifier for retries, even after an offline timeout.
+    if (attempt.current?.contents !== contents)
+      attempt.current = { contents, id: crypto.randomUUID() }
+    locked.current = true
+    setFixedStamp(stamp)
+    setError('')
+    const problem = await deliver(JSON.stringify({ ...letter, id: attempt.current.id }))
+    if (problem) {
+      locked.current = false
+      setFixedStamp(null)
+      setError(problem)
+      return
+    }
+    attempt.current = null
+    setSent(true)
+    // The writer may have left this section while the server was responding.
+    if (sheet.isConnected && location.hash === '#write' && !sheet.closest('[hidden]')) onSeal()
   }
 
   return (
@@ -78,12 +157,16 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
       <form
         id="reply"
         ref={form}
+        method="post"
         autoComplete="off"
+        aria-busy={pending}
         onSubmit={(event) => {
           event.preventDefault()
-          onSeal()
+          void send(event.currentTarget)
         }}
         onInput={(event) => {
+          if (locked.current) return
+          setError('')
           const field = event.target
           if (field instanceof HTMLTextAreaElement) {
             fit(field)
@@ -99,22 +182,23 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
           <div className="letterhead">
             <LetterheadCrest />
             <div className="postage">
-              <span className="stamp" data-n={stamp} ref={target} />
+              <span className="stamp" data-n={fixedStamp ?? stamp} ref={target} />
             </div>
           </div>
           <div className="salute">Dear Project X,</div>
           <label>
             What’s the hardest thing you’ve made that no one asked you to make?
-            <textarea id="made" rows={2} maxLength={1800} required />
+            <textarea id="made" rows={2} maxLength={1800} readOnly={readOnly} required />
           </label>
           <label>
             What’s a risk you talked a friend into taking with you? How did it turn out?
-            <textarea id="risk" rows={2} maxLength={1800} required />
+            <textarea id="risk" rows={2} maxLength={1800} readOnly={readOnly} required />
           </label>
           <label className="signature">
             Yours,{' '}
             <input
               required
+              readOnly={readOnly}
               id="name"
               aria-label="Your signature"
               type="text"
@@ -123,19 +207,59 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
               pattern=".*\S.*"
             />
           </label>
+          {!study && (
+            <label className="return-address">
+              Email
+              <input
+                type="email"
+                id="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Where can we write back?"
+                maxLength={254}
+                pattern=".+@.+\..+"
+                readOnly={readOnly}
+                required
+              />
+            </label>
+          )}
           <label>
             P.S. Who would you give the next seat to? What have you seen them do that we’d never
             find online? <em>(optional)</em>
-            <textarea id="ps" rows={2} maxLength={900} />
+            <textarea id="ps" rows={2} maxLength={900} readOnly={readOnly} />
           </label>
         </article>
         <aside>
-          <h2>Choose a stamp</h2>
-          <Tray label="Postage" selected={stamp} choose={choose} />
-          <button className="seal" type="submit">
-            <img src="media/seal.webp" alt="" />
-            Seal letter
-          </button>
+          {sent ? (
+            <h2 role="status">Letter received.</h2>
+          ) : (
+            <>
+              <h2>Choose a stamp</h2>
+              <div className="postage-options" inert={pending}>
+                <Tray label="Postage" selected={fixedStamp ?? stamp} choose={choose} />
+              </div>
+              <p className="delivery-note" id="delivery-note">
+                {study
+                  ? 'This is a preview. Your letter stays in this tab.'
+                  : 'Only the Project X reviewers will read your letter.'}
+              </p>
+              <button
+                className="seal"
+                type="submit"
+                disabled={pending}
+                aria-describedby="delivery-note"
+              >
+                <img src="media/seal.webp" alt="" />
+                {pending ? 'Sending…' : study ? 'Seal letter' : 'Seal and send'}
+              </button>
+              {error && (
+                <p className="delivery-error" role="alert">
+                  {error}
+                </p>
+              )}
+            </>
+          )}
           <SaveCopy />
         </aside>
       </form>

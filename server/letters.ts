@@ -1,0 +1,218 @@
+import type { D1Database } from '@cloudflare/workers-types'
+
+const statuses = ['unreviewed', 'shortlisted', 'accepted', 'waitlisted', 'declined']
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
+// Match the single-address syntax used by the browser's email field.
+const address =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i
+const windowSeconds = 600
+const maxSubmissions = 8
+
+export async function initLetters(db: D1Database): Promise<void> {
+  const schema = [
+    `CREATE TABLE IF NOT EXISTS letters (
+       id TEXT PRIMARY KEY NOT NULL,
+       name TEXT NOT NULL,
+       email TEXT NOT NULL,
+       made TEXT NOT NULL,
+       risk TEXT NOT NULL,
+       ps TEXT NOT NULL DEFAULT '',
+       stamp INTEGER NOT NULL CHECK (stamp BETWEEN 0 AND 3),
+       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+       status TEXT NOT NULL DEFAULT 'unreviewed'
+           CHECK (status IN ('unreviewed','shortlisted','accepted','waitlisted','declined')),
+       version INTEGER NOT NULL DEFAULT 1
+     )`,
+    'CREATE INDEX IF NOT EXISTS letters_created ON letters (created_at DESC, id DESC)',
+    `CREATE TABLE IF NOT EXISTS reviewer_notes (
+       letter_id TEXT NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
+       reviewer TEXT NOT NULL,
+       note TEXT NOT NULL,
+       PRIMARY KEY (letter_id, reviewer)
+     )`,
+    `CREATE TABLE IF NOT EXISTS write_limits (
+       nonce TEXT PRIMARY KEY NOT NULL,
+       client_key TEXT NOT NULL,
+       expires_at INTEGER NOT NULL
+     )`,
+    'CREATE INDEX IF NOT EXISTS write_limits_expiry ON write_limits (expires_at)',
+    'CREATE INDEX IF NOT EXISTS write_limits_client ON write_limits (client_key)',
+  ]
+  await db.batch(schema.map((sql) => db.prepare(sql)))
+}
+
+function error(status: number, message: string) {
+  return Response.json({ error: message }, { status })
+}
+
+async function body(request: Request): Promise<Record<string, unknown>> {
+  const data = await request.json().catch(() => null)
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+}
+
+function text(value: unknown, max: number, optional = false): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= max &&
+    !/[\0\uD800-\uDFFF]/u.test(value) &&
+    (optional || value.trim().length > 0)
+  )
+}
+
+export async function writeLetter(
+  db: D1Database,
+  request: Request,
+  clientKey: string,
+): Promise<Response> {
+  const { id, name, email, made, risk, ps = '', stamp } = await body(request)
+  if (
+    typeof id !== 'string' ||
+    !uuid.test(id) ||
+    !text(name, 56) ||
+    /[\r\n]/.test(name) ||
+    !text(email, 254) ||
+    !address.test(email.trim()) ||
+    !email.trim().split('@')[1].includes('.') ||
+    !text(made, 1800) ||
+    !text(risk, 1800) ||
+    !text(ps, 900, true) ||
+    typeof stamp !== 'number' ||
+    !Number.isInteger(stamp) ||
+    stamp < 0 ||
+    stamp > 3
+  )
+    return error(400, 'Check your signature, email and answers.')
+  if (!clientKey) return error(503, 'Please try again later.')
+
+  const values = [
+    id.toLowerCase(),
+    name.trim(),
+    email.trim(),
+    made.trim(),
+    risk.trim(),
+    ps.trim(),
+    stamp,
+  ]
+  // Reserve a slot and insert the letter in one D1 transaction. The temporary
+  // nonce is unrelated to the letter ID and no client key goes in the mailbox.
+  const nonce = crypto.randomUUID()
+  const [, , inserted, receipt] = await db.batch<Record<string, unknown>>([
+    db.prepare('DELETE FROM write_limits WHERE expires_at <= unixepoch()'),
+    db
+      .prepare(
+        `INSERT INTO write_limits (nonce, client_key, expires_at)
+      SELECT ?1, ?2, unixepoch() + ?3
+      WHERE NOT EXISTS (SELECT 1 FROM letters WHERE id = ?4)
+        AND (SELECT count(*) FROM write_limits WHERE client_key = ?2) < ?5`,
+      )
+      .bind(nonce, clientKey, windowSeconds, values[0], maxSubmissions),
+    db
+      .prepare(
+        `INSERT INTO letters (id,name,email,made,risk,ps,stamp)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+      WHERE EXISTS (SELECT 1 FROM write_limits WHERE nonce = ?8)
+      RETURNING id`,
+      )
+      .bind(...values, nonce),
+    // Retrying the same POST after a dropped response is safe even at the limit.
+    db
+      .prepare(
+        `SELECT (name = ?2 AND email = ?3 AND made = ?4 AND risk = ?5
+      AND ps = ?6 AND stamp = ?7) AS matches FROM letters WHERE id = ?1`,
+      )
+      .bind(...values),
+  ])
+  const row = receipt.results[0]
+  if (!row)
+    return Response.json(
+      { error: 'Please wait ten minutes before sending another letter.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(windowSeconds) },
+      },
+    )
+  if (!row.matches) return error(409, 'This letter has already been sealed.')
+  return Response.json({ ok: true }, { status: inserted.results.length ? 201 : 200 })
+}
+
+const columns = `l.id, l.name, l.email, l.made, l.risk, l.ps, l.stamp, l.created_at AS createdAt,
+  l.status, l.version, coalesce(n.note, '') AS note`
+const mailbox = `FROM letters l LEFT JOIN reviewer_notes n ON n.letter_id = l.id AND n.reviewer = ?1`
+
+export async function listLetters(
+  db: D1Database,
+  request: Request,
+  reviewer: string,
+): Promise<Response> {
+  const params = new URL(request.url).searchParams
+  const status = params.get('status') ?? ''
+  const query = params.get('q') ?? ''
+  const limit = Number(params.get('limit') ?? 50)
+  const offset = Number(params.get('offset') ?? 0)
+  if (
+    (status && !statuses.includes(status)) ||
+    !text(query, 200, true) ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 50 ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0
+  ) {
+    return error(400, 'Invalid search or page.')
+  }
+  const criteria = `${mailbox} WHERE (?2 = '' OR l.status = ?2)
+    AND (?3 = '' OR instr(lower(l.name),lower(?3)) OR instr(lower(l.email),lower(?3))
+      OR instr(lower(l.made),lower(?3)) OR instr(lower(l.risk),lower(?3))
+      OR instr(lower(l.ps),lower(?3)) OR instr(lower(n.note),lower(?3)))`
+  const filters = [reviewer, status, query.trim()]
+  const [count, rows] = await db.batch<Record<string, unknown>>([
+    db.prepare(`SELECT count(*) AS total ${criteria}`).bind(...filters),
+    db
+      .prepare(
+        `SELECT ${columns} ${criteria} ORDER BY l.created_at DESC, l.id DESC LIMIT ?4 OFFSET ?5`,
+      )
+      .bind(...filters, limit, offset),
+  ])
+  return Response.json({ letters: rows.results, total: count.results[0].total })
+}
+
+export async function updateLetter(
+  db: D1Database,
+  request: Request,
+  reviewer: string,
+  id: string,
+): Promise<Response> {
+  const { status, note, version } = await body(request)
+  if (
+    !uuid.test(id) ||
+    typeof status !== 'string' ||
+    !statuses.includes(status) ||
+    !text(note, 4000, true) ||
+    typeof version !== 'number' ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  ) {
+    return error(400, 'Check your status and notes.')
+  }
+  // Both mutations check the original version before it advances. A stale
+  // reviewer sees the latest status and only their own note, with no writes.
+  const [, updated, current] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO reviewer_notes (letter_id,reviewer,note)
+      SELECT id, ?1, ?2 FROM letters WHERE id = ?3 AND version = ?4
+      ON CONFLICT(letter_id,reviewer) DO UPDATE SET note = excluded.note`,
+      )
+      .bind(reviewer, note, id, version),
+    db
+      .prepare(
+        `UPDATE letters SET status = ?1, version = version + 1
+      WHERE id = ?2 AND version = ?3 RETURNING id`,
+      )
+      .bind(status, id, version),
+    db.prepare(`SELECT ${columns} ${mailbox} WHERE l.id = ?2`).bind(reviewer, id),
+  ])
+  const letter = current.results[0]
+  if (!letter) return error(404, 'No such letter.')
+  return Response.json({ letter }, { status: updated.results.length ? 200 : 409 })
+}

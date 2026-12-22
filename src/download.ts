@@ -1,4 +1,4 @@
-// Resolve only bundled media. The writer's answers never leave the browser.
+// The download is assembled locally using only bundled media.
 async function readResource(path: string) {
   const res = await fetch(path)
   if (!res.ok) throw new Error('Missing letter resource: ' + path)
@@ -35,6 +35,8 @@ body{background:#171514;margin:0}
 #reply .sheet{margin:2vh auto}
 .written{display:block;white-space:pre-wrap;overflow-wrap:anywhere;min-height:64px;line-height:32px;font-style:normal;background:repeating-linear-gradient(transparent,transparent 31px,#82583144 31px,#82583144 32px);color:var(--ink)}
 .sig{flex:1;overflow-wrap:anywhere;font:32px/1.5 var(--hand,Pen),cursive;border-bottom:1px solid #82583177}
+#reply .sheet .return-address{display:flex;align-items:baseline;gap:.75em;color:var(--ink);font-style:italic;margin-top:.55em}
+.return-address span{flex:1;min-width:0;overflow-wrap:anywhere;font-style:normal;line-height:1.6;border-bottom:1px solid #79563270}
 @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white}label{break-inside:avoid}}
 `
 
@@ -48,7 +50,8 @@ export async function downloadLetter() {
     .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')
     .forEach((field) => {
       const writing = document.createElement('span')
-      writing.className = field.id === 'name' ? 'sig' : 'written'
+      if (field.id === 'name') writing.className = 'sig'
+      else if (field.id !== 'email') writing.className = 'written'
       writing.textContent = field.value
       field.replaceWith(writing)
     })
