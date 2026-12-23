@@ -97,6 +97,76 @@
   font-size: 17px;
   min-height: 24px;
 }
+.mb-locations {
+  margin: 12px 0 30px;
+  padding: clamp(16px, 2.5vw, 25px);
+  border: var(--rule);
+  background: #1716199e;
+}
+.mb-locations-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+.mb-locations-heading h2 {
+  margin: 0;
+  font:
+    italic clamp(24px, 3vw, 34px)/1.2 Garamond,
+    Georgia,
+    serif;
+  color: var(--cream);
+}
+.mb-locations-heading p,
+.mb-locations-heading > span,
+.mb-locations-empty {
+  margin: 5px 0 0;
+  color: var(--secondary);
+  font-size: 16px;
+}
+.mb-location-list {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+  border-top: var(--rule);
+}
+.mb-location-list li {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(72px, 1.4fr) auto auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 0;
+  border-bottom: var(--rule);
+  font-size: 17px;
+}
+.mb-location-list li > bdi {
+  overflow-wrap: anywhere;
+}
+.mb-location-track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  background: #dcca9f1a;
+}
+.mb-location-track > span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.mb-location-count {
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.mb-location-list a {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.mb-locations-empty {
+  margin-top: 18px;
+}
 .mb-empty {
   display: grid;
   justify-items: center;
@@ -501,6 +571,22 @@ html:has(.mb-reader[open]) {
     gap: 4px 18px;
     padding: 18px 0;
   }
+  .mb-location-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+  }
+  .mb-location-track {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .mb-location-count {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .mb-location-list a {
+    grid-column: 2;
+    grid-row: 2;
+  }
   .mb-bundle {
     grid-row: span 2;
   }
@@ -519,3 +605,4 @@ html:has(.mb-reader[open]) {
     min-width: 0;
   }
 }
+

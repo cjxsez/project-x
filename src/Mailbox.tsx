@@ -19,6 +19,9 @@ interface Letter {
   made: string
   risk: string
   ps: string
+  hometown: string
+  school: string
+  friendsSocial: string
   stamp: number
   createdAt: string
   status: Status
@@ -27,7 +30,8 @@ interface Letter {
   delivery: 'sent' | 'pending' | 'failed' | 'unavailable' | null
   version: number
 }
-type Results = { letters: Letter[]; total: number }
+type Place = { place: string; count: number }
+type Results = { letters: Letter[]; total: number; places: Place[] }
 type Props = { mailReady: boolean; reviewer: string; onLogout: () => void; onExpire: () => void }
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -75,6 +79,30 @@ function LetterPaper({ letter }: { letter: Letter }) {
           </p>
           <p className="mb-answer" dir="auto">
             {letter.ps}
+          </p>
+        </>
+      )}
+      {letter.hometown && (
+        <>
+          <p>Where are you from?</p>
+          <p className="mb-answer" dir="auto">
+            {letter.hometown}
+          </p>
+        </>
+      )}
+      {letter.school && (
+        <>
+          <p>What school are you attending?</p>
+          <p className="mb-answer" dir="auto">
+            {letter.school}
+          </p>
+        </>
+      )}
+      {letter.friendsSocial && (
+        <>
+          <p>Which social media do your friends use?</p>
+          <p className="mb-answer" dir="auto">
+            {letter.friendsSocial}
           </p>
         </>
       )}
@@ -528,6 +556,45 @@ export default function Mailbox({ mailReady, reviewer, onLogout, onExpire }: Pro
             ? 'Checking the mail…'
             : results && letterCount(results, offset)}
       </div>
+      {results && (
+        <section className="mb-locations" aria-labelledby="mb-locations-title">
+          <div className="mb-locations-heading">
+            <div>
+              <h2 id="mb-locations-title">Where applicants are from</h2>
+              <p>Most common places shared by applicants. No street addresses are requested.</p>
+            </div>
+            <span>Top {results.places.length} locations</span>
+          </div>
+          {results.places.length ? (
+            <ol className="mb-location-list">
+              {results.places.map((place) => {
+                const peak = results.places[0].count
+                return (
+                  <li key={place.place}>
+                    <bdi>{place.place}</bdi>
+                    <span className="mb-location-track" aria-hidden="true">
+                      <span style={{ width: `${Math.max(8, (place.count / peak) * 100)}%` }} />
+                    </span>
+                    <span className="mb-location-count">
+                      {place.count} {place.count === 1 ? 'applicant' : 'applicants'}
+                    </span>
+                    <a
+                      href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(place.place)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open map for ${place.place}`}
+                    >
+                      Map ↗
+                    </a>
+                  </li>
+                )
+              })}
+            </ol>
+          ) : (
+            <p className="mb-locations-empty">No applicants have shared a location yet.</p>
+          )}
+        </section>
+      )}
       {results &&
         (results.letters.length === 0 ? (
           <div className="mb-empty" role="status">
@@ -605,3 +672,4 @@ export default function Mailbox({ mailReady, reviewer, onLogout, onExpire }: Pro
     </div>
   )
 }
+
