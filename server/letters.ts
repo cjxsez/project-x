@@ -20,6 +20,9 @@ export async function initLetters(db: D1Database): Promise<void> {
        made TEXT NOT NULL,
        risk TEXT NOT NULL,
        ps TEXT NOT NULL DEFAULT '',
+       hometown TEXT NOT NULL DEFAULT '',
+       school TEXT NOT NULL DEFAULT '',
+       friends_social TEXT NOT NULL DEFAULT '',
        stamp INTEGER NOT NULL CHECK (stamp BETWEEN 0 AND 3),
        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
        status TEXT NOT NULL DEFAULT 'unreviewed'
@@ -43,6 +46,17 @@ export async function initLetters(db: D1Database): Promise<void> {
     'CREATE INDEX IF NOT EXISTS write_limits_client ON write_limits (client_key)',
   ]
   await db.batch(schema.map((sql) => db.prepare(sql)))
+  // Older production databases already have the letters table. Add each
+  // optional answer once so new submissions can be stored without resetting it.
+  const columns = await db.prepare('PRAGMA table_info(letters)').all<{ name: string }>()
+  const existing = new Set(columns.results.map((column) => column.name))
+  const additions = [
+    ['hometown', "ALTER TABLE letters ADD COLUMN hometown TEXT NOT NULL DEFAULT ''"],
+    ['school', "ALTER TABLE letters ADD COLUMN school TEXT NOT NULL DEFAULT ''"],
+    ['friends_social', "ALTER TABLE letters ADD COLUMN friends_social TEXT NOT NULL DEFAULT ''"],
+  ] as const
+  const missing = additions.filter(([name]) => !existing.has(name))
+  if (missing.length) await db.batch(missing.map(([, sql]) => db.prepare(sql)))
 }
 
 function error(status: number, message: string) {
@@ -68,7 +82,18 @@ export async function writeLetter(
   request: Request,
   clientKey: string,
 ): Promise<Response> {
-  const { id, name, email, made, risk, ps = '', stamp } = await body(request)
+  const {
+    id,
+    name,
+    email,
+    made,
+    risk,
+    ps = '',
+    hometown = '',
+    school = '',
+    friendsSocial = '',
+    stamp,
+  } = await body(request)
   if (
     typeof id !== 'string' ||
     !uuid.test(id) ||
@@ -80,6 +105,9 @@ export async function writeLetter(
     !text(made, 1800) ||
     !text(risk, 1800) ||
     !text(ps, 900, true) ||
+    !text(hometown, 120, true) ||
+    !text(school, 180, true) ||
+    !text(friendsSocial, 800, true) ||
     typeof stamp !== 'number' ||
     !Number.isInteger(stamp) ||
     stamp < 0 ||
@@ -95,6 +123,9 @@ export async function writeLetter(
     made.trim(),
     risk.trim(),
     ps.trim(),
+    hometown.trim(),
+    school.trim(),
+    friendsSocial.trim(),
     stamp,
   ]
   // Reserve a slot and insert the letter in one D1 transaction. The temporary
@@ -112,9 +143,9 @@ export async function writeLetter(
       .bind(nonce, clientKey, windowSeconds, values[0], maxSubmissions),
     db
       .prepare(
-        `INSERT INTO letters (id,name,email,made,risk,ps,stamp)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
-      WHERE EXISTS (SELECT 1 FROM write_limits WHERE nonce = ?8)
+        `INSERT INTO letters (id,name,email,made,risk,ps,hometown,school,friends_social,stamp)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+      WHERE EXISTS (SELECT 1 FROM write_limits WHERE nonce = ?11)
       RETURNING id`,
       )
       .bind(...values, nonce),
@@ -122,7 +153,8 @@ export async function writeLetter(
     db
       .prepare(
         `SELECT (name = ?2 AND email = ?3 AND made = ?4 AND risk = ?5
-      AND ps = ?6 AND stamp = ?7) AS matches FROM letters WHERE id = ?1`,
+      AND ps = ?6 AND hometown = ?7 AND school = ?8 AND friends_social = ?9 AND stamp = ?10)
+      AS matches FROM letters WHERE id = ?1`,
       )
       .bind(...values),
   ])
@@ -139,7 +171,8 @@ export async function writeLetter(
   return Response.json({ ok: true }, { status: inserted.results.length ? 201 : 200 })
 }
 
-const columns = `l.id, l.name, l.email, l.made, l.risk, l.ps, l.stamp, l.created_at AS createdAt,
+const columns = `l.id, l.name, l.email, l.made, l.risk, l.ps, l.hometown, l.school,
+  l.friends_social AS friendsSocial, l.stamp, l.created_at AS createdAt,
   l.status, l.version, coalesce(n.note, '') AS note, a.delivery, coalesce(a.message,'') AS message`
 const mailbox = `FROM letters l LEFT JOIN reviewer_notes n ON n.letter_id = l.id AND n.reviewer = ?1
   LEFT JOIN acceptances a ON a.letter_id = l.id`
@@ -168,17 +201,29 @@ export async function listLetters(
   const criteria = `${mailbox} WHERE (?2 = '' OR l.status = ?2)
     AND (?3 = '' OR instr(lower(l.name),lower(?3)) OR instr(lower(l.email),lower(?3))
       OR instr(lower(l.made),lower(?3)) OR instr(lower(l.risk),lower(?3))
-      OR instr(lower(l.ps),lower(?3)) OR instr(lower(n.note),lower(?3)))`
+      OR instr(lower(l.ps),lower(?3)) OR instr(lower(l.hometown),lower(?3))
+      OR instr(lower(l.school),lower(?3)) OR instr(lower(l.friends_social),lower(?3))
+      OR instr(lower(n.note),lower(?3)))`
   const filters = [reviewer, status, query.trim()]
-  const [count, rows] = await db.batch<Record<string, unknown>>([
+  const [count, rows, places] = await db.batch<Record<string, unknown>>([
     db.prepare(`SELECT count(*) AS total ${criteria}`).bind(...filters),
     db
       .prepare(
         `SELECT ${columns} ${criteria} ORDER BY l.created_at DESC, l.id DESC LIMIT ?4 OFFSET ?5`,
       )
       .bind(...filters, limit, offset),
+    db
+      .prepare(
+        `SELECT min(trim(hometown)) AS place, count(*) AS count FROM letters
+         WHERE trim(hometown) <> '' GROUP BY lower(trim(hometown))
+         ORDER BY count(*) DESC, lower(trim(hometown)) LIMIT 12`,
+      ),
   ])
-  return Response.json({ letters: rows.results, total: count.results[0].total })
+  return Response.json({
+    letters: rows.results,
+    total: count.results[0].total,
+    places: places.results,
+  })
 }
 
 export async function updateLetter(
@@ -253,3 +298,4 @@ export async function updateLetter(
   if (!latest) return error(404, 'No such letter.')
   return Response.json({ letter: latest }, { status: latest.version === version + 1 ? 200 : 409 })
 }
+
