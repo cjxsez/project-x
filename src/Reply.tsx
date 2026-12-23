@@ -48,6 +48,9 @@ function letterContents(form: HTMLFormElement, stamp: number) {
     made: read('made'),
     risk: read('risk'),
     ps: read('ps'),
+    hometown: read('hometown'),
+    school: read('school'),
+    friendsSocial: read('friends-social'),
     stamp,
   }
 }
@@ -194,6 +197,24 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
             What’s a risk you talked a friend into taking with you? How did it turn out?
             <textarea id="risk" rows={2} maxLength={1800} readOnly={readOnly} required />
           </label>
+          {!study && (
+            <>
+              <label>
+                Where are you from? City and state or country is plenty; please don’t include a
+                street address. <em>(optional)</em>
+                <textarea id="hometown" rows={2} maxLength={120} readOnly={readOnly} />
+              </label>
+              <label>
+                What school are you attending? <em>(optional)</em>
+                <textarea id="school" rows={2} maxLength={180} readOnly={readOnly} />
+              </label>
+              <label>
+                Which social media do your friends use? If a friend referred you, you can share
+                their public handle or profile link, with their permission. <em>(optional)</em>
+                <textarea id="friends-social" rows={2} maxLength={800} readOnly={readOnly} />
+              </label>
+            </>
+          )}
           <label className="signature">
             Yours,{' '}
             <input
@@ -266,3 +287,4 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
     </section>
   )
 }
+
