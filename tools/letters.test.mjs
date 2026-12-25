@@ -73,6 +73,9 @@ test('sealing is idempotent and responses omit applicant details', async (t) => 
   assert.equal(letters.length, 1)
   assert.deepEqual(letters[0], {
     ...sample,
+    hometown: '',
+    school: '',
+    friendsSocial: '',
     createdAt: new Date(letters[0].createdAt).toISOString(),
     status: 'unreviewed',
     version: 1,
@@ -94,13 +97,27 @@ test('invalid requests fail before they touch the mailbox', async (t) => {
     { stamp: '3' },
     { made: 'x'.repeat(1801) },
     { ps: 'x'.repeat(901) },
+    { hometown: 'x'.repeat(121) },
+    { school: 'x'.repeat(181) },
+    { friendsSocial: 'x'.repeat(801) },
   ]) {
     assert.equal((await write(override)).status, 400)
   }
   assert.equal((await list('one', { limit: '250' })).status, 400)
   assert.equal((await update('one', { note: 'a'.repeat(4001) })).status, 400)
   assert.equal((await update('one')).status, 404)
-  assert.deepEqual(await (await list()).json(), { letters: [], total: 0 })
+  assert.deepEqual(await (await list()).json(), { letters: [], total: 0, places: [] })
+})
+
+test('the extra write-back fields survive reopening and matching retries', async (t) => {
+  const { write, list } = await fixture(t)
+  const details = { hometown: 'Miami, FL', school: 'Sample Academy', friendsSocial: '@sample' }
+  assert.equal((await write(details)).status, 201)
+  assert.equal((await write(details)).status, 200)
+  assert.equal((await write({ ...details, school: '' })).status, 409)
+  const { letters, places } = await (await list('one', { q: 'academy' })).json()
+  for (const [field, value] of Object.entries(details)) assert.equal(letters[0][field], value)
+  assert.deepEqual(places, [{ place: details.hometown, count: 1 }])
 })
 
 test('only new submissions count against a rolling per-client limit', async (t) => {

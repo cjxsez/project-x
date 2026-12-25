@@ -97,7 +97,11 @@
   font-size: 17px;
   min-height: 24px;
 }
+.mb-places-toggle {
+  display: none;
+}
 .mb-locations {
+  align-items: stretch;
   margin: 12px 0 30px;
   padding: clamp(16px, 2.5vw, 25px);
   border: var(--rule);
@@ -284,7 +288,14 @@ html:has(.mb-reader[open]) {
   height: 100%;
   max-width: none;
   max-height: none;
-  padding: 0 var(--sides) 64px;
+  --mb-tools-top: calc(10px + env(safe-area-inset-top));
+  --mb-tools-bottom: 10px;
+  --mb-tools-height: calc(44px + var(--mb-tools-top) + var(--mb-tools-bottom));
+  overflow-y: auto;
+  scroll-padding-block: calc(var(--mb-tools-height) + 10px) max(16px, env(safe-area-inset-bottom));
+  padding-inline: max(var(--sides), env(safe-area-inset-left))
+    max(var(--sides), env(safe-area-inset-right));
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
   color: var(--cream);
   overscroll-behavior: contain;
 }
@@ -302,7 +313,7 @@ html:has(.mb-reader[open]) {
 }
 .mb-tools {
   grid-column: 1/-1;
-  padding-block: 10px;
+  padding-block: var(--mb-tools-top) var(--mb-tools-bottom);
   margin-bottom: 10px;
   position: sticky;
   top: 0;
@@ -371,9 +382,9 @@ html:has(.mb-reader[open]) {
 }
 .mb-review {
   position: sticky;
-  top: 74px;
+  top: calc(var(--mb-tools-height) + 10px);
   overflow-wrap: anywhere;
-  max-height: calc(100svh - 96px);
+  max-height: calc(100svh - var(--mb-tools-height) - 32px - env(safe-area-inset-bottom));
   overflow: auto;
   margin-inline: -7px;
   padding: 6px 7px;
@@ -530,7 +541,17 @@ html:has(.mb-reader[open]) {
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-width: 960px) and (max-height: 500px) {
+  .mb-reader {
+    --mb-tools-top: calc(4px + env(safe-area-inset-top));
+    --mb-tools-bottom: 4px;
+    height: 100dvh;
+    padding-bottom: calc(26px + env(safe-area-inset-bottom));
+  }
+  .mb-reader::backdrop {
+    backdrop-filter: none;
+    background: #0e0e10;
+  }
   .mb-desk {
     grid-template-columns: minmax(0, 1fr);
     max-width: 610px;
@@ -541,10 +562,64 @@ html:has(.mb-reader[open]) {
   .mb-review {
     position: static;
     max-height: none;
+    overflow: visible;
     margin-top: 30px;
   }
   .mb-review select {
-    scroll-margin-top: 180px;
+    scroll-margin-top: clamp(50px, 20svh, 160px);
+  }
+  .mb-review a {
+    display: inline-block;
+    max-width: 100%;
+    min-height: 44px;
+    padding-block: 8px;
+  }
+  .mb-review time {
+    margin-top: 0;
+  }
+  .mb-review textarea {
+    scroll-margin-top: 42px;
+    max-height: max(96px, 35svh);
+  }
+  .mb-conflict summary {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+  /* Keep the actual letters within reach even when there are twelve places. */
+  .mb-places-toggle {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    color: var(--gold);
+    text-align: left;
+    font-size: 18px;
+    margin-bottom: 12px;
+  }
+  .mb-places-toggle::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    flex: none;
+    margin-inline-end: 5px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg) translate(-2px, -2px);
+  }
+  .mb-places-toggle[aria-expanded='true']::after {
+    transform: rotate(225deg) translate(-2px, -2px);
+  }
+  .mb-places-toggle[aria-expanded='false'] + .mb-locations,
+  .mb-locations-heading h2 {
+    display: none;
+  }
+  .mb-location-list a {
+    display: inline-flex;
+    justify-self: end;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
   }
   .mb-row {
     grid-template-columns: 105px minmax(0, 1fr) auto;
@@ -568,12 +643,13 @@ html:has(.mb-reader[open]) {
   .mb-row {
     grid-template-columns: min(21vw, 92px) minmax(0, 1fr);
     grid-template-rows: auto auto;
-    gap: 4px 18px;
+    gap: 5px clamp(12px, 4vw, 18px);
     padding: 18px 0;
   }
   .mb-location-list li {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 12px;
+    gap: 0 12px;
+    padding: 12px 0 2px;
   }
   .mb-location-track {
     grid-column: 1;
@@ -591,6 +667,7 @@ html:has(.mb-reader[open]) {
     grid-row: span 2;
   }
   .mb-sender {
+    min-width: 0;
     gap: 3px;
   }
   .mb-sender span,
@@ -599,10 +676,22 @@ html:has(.mb-reader[open]) {
     font-size: 16px;
   }
   .mb-details {
+    align-items: start;
     gap: 2px 8px;
   }
   .mb-status {
     min-width: 0;
+    text-align: left;
+  }
+  .mb-count {
+    margin-top: 16px;
   }
 }
-
+@media (max-width: 359px) {
+  .mb-account {
+    width: 100%;
+  }
+  .mb-top {
+    margin-bottom: 12px;
+  }
+}

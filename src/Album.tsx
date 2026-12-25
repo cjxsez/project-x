@@ -1,5 +1,13 @@
-import { useRef, useEffect, useState, type CSSProperties, type RefObject } from 'react'
+import {
+  useRef,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type RefObject,
+} from 'react'
 import type { bindLivingPost } from './living'
+import './album.css'
 
 export type Ink = RefObject<ReturnType<typeof bindLivingPost> | null>
 const stories = [
@@ -69,6 +77,8 @@ export function Album({ active, ink, motion, onUseStamp }: AlbumProps) {
     ? story.title + '. ' + story.text + ' See the stamp.'
     : story.name + '. Turn the stamp over.'
   const previewDelay = useRef<number | null>(null)
+  const touch = useRef<{ id: number; x: number; y: number } | null>(null)
+  const swiped = useRef(false)
 
   useEffect(() => {
     if (!active) {
@@ -111,6 +121,26 @@ export function Album({ active, ink, motion, onUseStamp }: AlbumProps) {
         { duration: byStep ? 390 : 340, easing: 'cubic-bezier(.2,.72,.25,1)' },
       )
   }
+  // A swipe browses the same side of the next stamp. Leave vertical scrolling
+  // and pinch zoom to the browser, and keep a tap (or keyboard click) for flipping.
+  function beginSwipe(e: PointerEvent<HTMLButtonElement>) {
+    swiped.current = !e.isPrimary
+    touch.current = null
+    if (e.pointerType !== 'touch' || !e.isPrimary) return
+    touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function endSwipe(e: PointerEvent<HTMLButtonElement>) {
+    const start = touch.current
+    touch.current = null
+    if (!start || e.pointerId !== start.id) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    swiped.current = Math.hypot(dx, dy) > 12
+    if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    move(index + (dx < 0 ? 1 : -1), true)
+  }
+
   useEffect(() => {
     if (!active) return
     function browse(e: KeyboardEvent) {
@@ -139,7 +169,15 @@ export function Album({ active, ink, motion, onUseStamp }: AlbumProps) {
           ref={plate}
           className={turned ? 'plate read' : 'plate'}
           aria-label={label}
-          onClick={flip}
+          onPointerDown={beginSwipe}
+          onPointerUp={endSwipe}
+          onPointerCancel={() => {
+            swiped.current = true
+            touch.current = null
+          }}
+          onClick={(event) => {
+            if (!swiped.current || !event.detail) flip()
+          }}
         >
           <span className="turn">
             <span className="stamp" id="big" data-n={index} ref={face} />

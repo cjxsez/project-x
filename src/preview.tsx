@@ -48,31 +48,20 @@ export function AcceptancePreview() {
   }, [])
   if (!draft)
     return (
-      <main style={{ minHeight: '90vh', display: 'grid', placeItems: 'center' }}>
+      <main className="preview-empty">
         <p>
           Open a preview from the <a href="#admin">mailbox</a>.
         </p>
       </main>
     )
   return (
-    <>
-      <AcceptanceExperience {...draft} />
-      <button
-        style={{
-          position: 'fixed',
-          bottom: 12,
-          right: 14,
-          zIndex: 80,
-          background: '#161414',
-          color: '#f4e5c7',
-          padding: '8px 14px',
-          font: 'italic 17px Georgia, serif',
-          border: '1px solid #77654d',
-        }}
-        onClick={() => window.close()}
-      >
-        Close preview
-      </button>
-    </>
+    <AcceptanceExperience
+      {...draft}
+      action={
+        <button className="preview-close" type="button" onClick={() => window.close()}>
+          Close preview
+        </button>
+      }
+    />
   )
 }

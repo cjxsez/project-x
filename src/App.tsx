@@ -6,7 +6,7 @@ import { Reply, SaveCopy } from './Reply'
 import { initialEdition, study, TypeStudy } from './TypeStudy'
 import { setupGold } from './gold'
 import { bindLivingPost, type LivingPost } from './living'
-import { captureDraft, closeEnvelope, openEnvelope, type Draft } from './folds'
+import { captureDraft, closeEnvelope, openEnvelope, onPaperResize, type Draft } from './folds'
 
 const pages = ['home', 'invite', 'week', 'write', 'sealed', 'admin'] as const
 type Page = (typeof pages)[number]
@@ -190,16 +190,11 @@ export default function App() {
       finish()
       return
     }
-    const width = innerWidth,
-      height = innerHeight
-    function resize() {
-      if (width !== innerWidth || Math.abs(height - innerHeight) > 90) finish()
-    }
     ink.current?.reset()
     const cleanup = openEnvelope(finish)
-    window.addEventListener('resize', resize)
+    const stopWatching = onPaperResize(finish)
     return () => {
-      window.removeEventListener('resize', resize)
+      stopWatching()
       cleanup()
     }
   }, [page, opening, motion])
@@ -212,9 +207,9 @@ export default function App() {
       return
     }
     const cleanup = closeEnvelope(draft, finish)
-    window.addEventListener('resize', finish)
+    const stopWatching = onPaperResize(finish)
     return () => {
-      window.removeEventListener('resize', finish)
+      stopWatching()
       cleanup()
     }
   }, [page, draft, motion])

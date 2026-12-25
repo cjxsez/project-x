@@ -53,6 +53,19 @@ function timeline(defaultEase: string) {
   return { cue, watch }
 }
 
+// Address bars and touch keyboards can resize the viewport mid-fold.
+// Finish early only when the stationery itself needs a different layout.
+export function onPaperResize(finish: Cleanup): Cleanup {
+  const width = innerWidth
+  const height = innerHeight
+  const touch = matchMedia('(pointer: coarse)').matches
+  function resize() {
+    if (width !== innerWidth || (!touch && Math.abs(height - innerHeight) > 90)) finish()
+  }
+  window.addEventListener('resize', resize)
+  return () => window.removeEventListener('resize', resize)
+}
+
 const hingeEase = 'cubic-bezier(.42,0,.58,1)'
 
 export function openEnvelope(onComplete: Cleanup): Cleanup {

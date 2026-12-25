@@ -1,0 +1,90 @@
+#week .plate {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+@media (max-width: 849px), (max-height: 500px) and (max-width: 960px) {
+  #week {
+    --album-viewport: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  #week .album {
+    /* Let the arrow targets occupy the page gutters on narrow phones. */
+    max-width: calc(100% + 2 * var(--sides) - 4px);
+    gap: clamp(6px, 10vw - 30px, 28px);
+  }
+  #week .step {
+    flex: 0 0 44px;
+    height: 44px;
+    font-size: 25px;
+  }
+  #week .plate {
+    min-width: 0;
+    width: min(72vw, 43svh, 390px);
+  }
+  /* Keep the engraving tilted but square the type up for reading. */
+  #week .plate.read .turn {
+    transform: rotate(0deg) rotateY(180deg);
+  }
+  html[data-cut='ephesis'] #week .story {
+    --story: clamp(8.3cqw, 15px, 9.3cqw);
+  }
+  #week .albumNav {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 clamp(14px, 5vw, 28px);
+  }
+  #week .albumNav > * {
+    min-height: 44px;
+    display: grid;
+    align-items: center;
+  }
+  #week .tray {
+    width: clamp(218px, 56vw, 240px);
+  }
+}
+
+@media (max-width: 849px) and (max-height: 780px) {
+  #week h1 {
+    margin-bottom: 12px;
+  }
+  #week .albumNav {
+    margin: 12px 0;
+  }
+  #week .plate {
+    /* Reserve the heading, actions, thumbnails and breathing room below them. */
+    max-width: max(196px, (var(--album-viewport) - var(--bar) - 240px) * 13 / 16);
+  }
+}
+
+/* In a short landscape viewport put the controls alongside the plate. */
+@media (min-width: 560px) and (max-width: 960px) and (max-height: 500px) {
+  #week {
+    display: grid;
+    width: min(100%, 740px);
+    grid-template-columns: minmax(0, 1fr) clamp(218px, 34vw, 280px);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 2vw;
+    justify-items: center;
+  }
+  #week .album {
+    grid-area: 1 / 1 / 4 / 2;
+    max-width: 100%;
+    gap: clamp(0px, 5vw - 29px, 18px);
+  }
+  #week .plate {
+    width: clamp(192px, (var(--album-viewport) - var(--bar) - 42px) * 13 / 16, 322px);
+    max-width: none;
+  }
+  #week h1 {
+    /* Keep the last thumbnail clear of the reviewer link in the corner. */
+    margin: max(0px, (var(--album-viewport) - 342px) / 2) 0 8px;
+  }
+  #week .albumNav {
+    flex-direction: column;
+    margin: 0 0 14px;
+  }
+  #week .tray {
+    align-self: start;
+    width: min(100%, 230px);
+  }
+}

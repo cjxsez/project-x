@@ -29,7 +29,8 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
   const ctx = context
   const controller = new AbortController()
   const { signal } = controller
-  const interval = window.matchMedia('(pointer:coarse)').matches ? 30 : 15.7
+  const touch = window.matchMedia('(pointer: coarse)')
+  let interval = 15.7
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
   let motion = !preference.matches,
     frame = 0,
@@ -45,6 +46,8 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
     cssHeight: number,
     pixelScale: number,
     energy: number,
+    grainRadius: number,
+    compact: boolean,
     count: number
   let px: Float32Array, py: Float32Array, homeX: Float32Array, homeY: Float32Array
   let phase: Float32Array,
@@ -65,19 +68,32 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
   const normal = () => random() + random() + random() + random() - 2
   function setup() {
     const box = glass.getBoundingClientRect()
-    cssWidth = box.width || innerWidth
-    cssHeight = box.height || innerHeight
-    const d = Math.min(
-      Math.max(1, window.devicePixelRatio || 1),
-      2.25,
-      Math.sqrt(2300000 / (cssWidth * cssHeight)),
-    )
-    width = glass.width = Math.round(cssWidth * d)
-    height = glass.height = Math.round(cssHeight * d)
+    const w = box.width || innerWidth
+    const h = box.height || innerHeight
+    const shortEdge = Math.min(w, h)
+    compact = shortEdge <= 560
+    interval = compact || touch.matches ? 30 : 15.7
+
+    // Match the panel on phones, including 3x screens. Bound the two pixel
+    // buffers on tablets and desktop monitors, where native can exceed 10 MP.
+    const budget = compact || touch.matches ? 4_200_000 : 2_300_000
+    const d = Math.min(Math.max(1, window.devicePixelRatio || 1), Math.sqrt(budget / (w * h)))
+    const nextWidth = Math.round(w * d)
+    const nextHeight = Math.round(h * d)
+    if (width === nextWidth && height === nextHeight && cssWidth === w && cssHeight === h) return
+    cssWidth = w
+    cssHeight = h
+    width = glass.width = nextWidth
+    height = glass.height = nextHeight
     fieldWidth = Math.max(530, Math.min(1950, (900 * width) / height))
+    if (compact) fieldWidth = Math.min(1950, (530 * w) / shortEdge)
     fieldHeight = (fieldWidth * height) / width
     pixelScale = width / fieldWidth
     energy = Math.min(3.2, Math.max(0.87, pixelScale * (1.32 + 0.27 * Math.max(pixelScale - 1, 0))))
+    // Keep a fleck about two thirds of a CSS pixel wide, with a crisp
+    // core even on Retina screens. Its area spans at most 3 x 3 pixels.
+    grainRadius = compact ? Math.min(1, Math.max(0.5, d * 0.34)) : 0.5
+    if (compact) energy = 1.16 * Math.min(d, 3) ** 1.55
     columns = Math.ceil(fieldWidth / cell) + 2
     rows = Math.ceil(fieldHeight / cell) + 2
     gridX = new Float32Array(columns * rows)
@@ -86,11 +102,12 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
     rgba = film.data
     bg = new Uint8ClampedArray(rgba.length)
     seed = 1906
+    const falloffX = new Float32Array(width)
+    for (let i = 0; i < width; i++) falloffX[i] = 5.75 * Math.exp(-7 * (i / width - 0.48) ** 2)
     for (let j = 0, k = 0; j < height; j++) {
-      const v = j / height - 0.5
+      const falloffY = Math.exp(-7 * (j / height - 0.5) ** 2)
       for (let i = 0; i < width; i++) {
-        const u = i / width - 0.48
-        const c = 13.05 + 5.75 * Math.exp(-7 * (u * u + v * v)) + random() * 0.85
+        const c = 13.05 + falloffX[i] * falloffY + random() * 0.85
         bg[k++] = c
         bg[k++] = c + 0.01
         bg[k++] = c + 2.06
@@ -129,6 +146,8 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
       [0.07, 0.94, 0.46, 0.105, 0.17, 0.041],
       [0.43, 0.53, 0.69, 0.62, -1.5, 0.075],
     ]
+    const portrait = compact && h > w
+    const span = portrait ? fieldWidth * 1.38 : fieldHeight
     const spin = [
       [0.16, 0.52, 0.195, 3.6],
       [0.81, 0.33, 0.218, -3.6],
@@ -152,8 +171,8 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
       if (pick > 0.055) {
         const band = bands[Math.floor(random() * bands.length)]
         strength = (0.62 + band[5] * 5.6) * 259
-        const a = normal() * band[2] * 0.43 * fieldHeight,
-          b = normal() * band[3] * 0.64 * fieldHeight * (0.23 + random() ** 2)
+        const a = normal() * band[2] * 0.43 * span,
+          b = normal() * band[3] * 0.64 * span * (0.23 + random() ** 2)
         x = band[0] * fieldWidth + a * Math.cos(band[4]) - b * Math.sin(band[4])
         y = band[1] * fieldHeight + a * Math.sin(band[4]) + b * Math.cos(band[4])
         if (pick < 0.46) {
@@ -161,16 +180,24 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
           const t = random() * 1.83 - 0.89,
             dir = side ? 1 : -1
           const blur = 0.02 + 0.02 * Math.sin(t * 8) + 0.018 * random()
-          x =
-            fieldWidth * (side ? 0.135 : 0.865) +
-            (dir * 0.04 * t + blur * normal() + 0.072 * Math.sin(3.7 * t)) * fieldHeight
-          y = fieldHeight * ((side ? 0.6 : 0.45) + 0.35 * t + 0.65 * blur * normal())
+          if (portrait) {
+            // Follow the exposed space above and below the envelope.
+            x = fieldWidth * ((side ? 0.38 : 0.62) + 0.6 * t + blur * normal())
+            y =
+              fieldHeight * ((side ? 0.79 : 0.21) - 0.11 * t) +
+              span * (dir * 0.065 * Math.sin(4 * t) + blur * normal())
+          } else {
+            x =
+              fieldWidth * (side ? 0.135 : 0.865) +
+              (dir * 0.04 * t + blur * normal() + 0.072 * Math.sin(3.7 * t)) * fieldHeight
+            y = fieldHeight * ((side ? 0.6 : 0.45) + 0.35 * t + 0.65 * blur * normal())
+          }
         }
         for (let l = 0; l < spin.length; l++) {
           let e = spin[l],
             dx = x - fieldWidth * e[0],
             dy = y - fieldHeight * e[1],
-            r = e[2] * fieldHeight
+            r = e[2] * span
           let t = e[3] * Math.exp(-(dx * dx + dy * dy) / (r * r))
           x += dx * (Math.cos(t) - 1) - dy * Math.sin(t)
           y += dy * (Math.cos(t) - 1) + dx * Math.sin(t)
@@ -264,6 +291,31 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
     rgba[pos + 1] += brightness * 0.851
     rgba[pos + 2] += brightness * 0.598
   }
+  // Weight by the exact overlap of the grain with each physical pixel.
+  // This avoids both soft enlarged dots and the shimmer of rounded positions.
+  function grain(x: number, y: number, strength: number) {
+    const ix = Math.round(x),
+      iy = Math.round(y)
+    const edge = grainRadius - 0.5
+    const left = Math.max(0, edge - (x - ix))
+    const right = Math.max(0, edge + (x - ix))
+    const middle = 2 * grainRadius - left - right
+    const top = Math.max(0, edge - (y - iy))
+    const bottom = Math.max(0, edge + (y - iy))
+    const center = 2 * grainRadius - top - bottom
+    const level = strength / (4 * grainRadius * grainRadius)
+    const row = width * 4
+    const p = (ix + iy * width) * 4
+    spot(p - row - 4, left * top * level)
+    spot(p - row, middle * top * level)
+    spot(p - row + 4, right * top * level)
+    spot(p - 4, left * center * level)
+    spot(p, middle * center * level)
+    spot(p + 4, right * center * level)
+    spot(p + row - 4, left * bottom * level)
+    spot(p + row, middle * bottom * level)
+    spot(p + row + 4, right * bottom * level)
+  }
   function draw(dt: number) {
     time += dt
     currents()
@@ -306,9 +358,17 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
         power[i] *
         energy *
         (0.57 + 0.31 * glint + 0.32 * (glint * glint) * (glint * glint) * (glint * glint))
+      if (grainRadius > 0.5) {
+        grain(x, y, strength)
+        continue
+      }
       const j0 = ((x | 0) + (y | 0) * width) * 4
       x -= x | 0
       y -= y | 0
+      if (compact) {
+        x *= x * (3 - 2 * x)
+        y *= y * (3 - 2 * y)
+      }
       spot(j0, (1 - x) * (1 - y) * strength)
       spot(j0 + 4, x * (1 - y) * strength)
       spot(j0 + width * 4, (1 - x) * y * strength)
@@ -415,17 +475,13 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
       }
     }
   }
-  let delay: number | undefined
   window.addEventListener('pointermove', disturb, { passive: true, signal })
   window.addEventListener('pointerdown', disturb, { passive: true, signal })
-  window.addEventListener(
-    'resize',
-    () => {
-      window.clearTimeout(delay)
-      delay = window.setTimeout(setup, 145)
-    },
-    { signal },
-  )
+  // Observe the canvas itself. A keyboard or browser toolbar changing
+  // the visual viewport must not reset the simulation or stretch the image.
+  const observer = new ResizeObserver(setup)
+  observer.observe(glass)
+  window.addEventListener('resize', setup, { signal })
   document.addEventListener('visibilitychange', () => set(motion), { signal })
   preference.addEventListener('change', (e) => set(!e.matches), { signal })
   setup()
@@ -434,7 +490,7 @@ export function setupGold(glass: HTMLCanvasElement): () => void {
 
   return () => {
     controller.abort()
-    window.clearTimeout(delay)
+    observer.disconnect()
     cancelAnimationFrame(frame)
     if (onTurn === turn) onTurn = undefined
   }

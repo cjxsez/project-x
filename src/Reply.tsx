@@ -35,7 +35,9 @@ export function SaveCopy() {
 }
 
 function fit(field: HTMLTextAreaElement) {
-  field.style.height = '0'
+  // A long answer can scroll inside the writing area on a phone. Collapsing
+  // it on each keystroke would reset its scroll position under the caret.
+  if (field.scrollHeight <= field.clientHeight) field.style.height = '0'
   field.style.height = field.scrollHeight + 'px'
 }
 
@@ -105,15 +107,23 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
   const pending = readOnly && !sent
   useLayoutEffect(() => {
     if (!active) return
+    let width = window.innerWidth
     function reflow() {
       form.current?.querySelectorAll('textarea').forEach(fit)
     }
+    function onResize() {
+      // On phones the writing lines depend on width alone. Opening the
+      // keyboard or hiding the address bar shouldn't remeasure the letter.
+      if (width === window.innerWidth && width < 850) return
+      width = window.innerWidth
+      reflow()
+    }
     reflow()
     document.fonts.addEventListener('loadingdone', reflow)
-    window.addEventListener('resize', reflow)
+    window.addEventListener('resize', onResize)
     return () => {
       document.fonts.removeEventListener('loadingdone', reflow)
-      window.removeEventListener('resize', reflow)
+      window.removeEventListener('resize', onResize)
       flight.current?.()
     }
   }, [active, edition, motion])
@@ -166,6 +176,20 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
         onSubmit={(event) => {
           event.preventDefault()
           void send(event.currentTarget)
+        }}
+        onKeyDown={(event) => {
+          // Keep the keyboard's Next key from sealing a letter while the
+          // writer is still entering their address or choosing postage.
+          if (
+            event.key !== 'Enter' ||
+            event.nativeEvent.isComposing ||
+            !(event.target instanceof HTMLInputElement) ||
+            !matchMedia('(pointer: coarse)').matches
+          )
+            return
+          event.preventDefault()
+          const next = event.target.id === 'name' && !study ? '#email' : '#ps'
+          event.currentTarget.querySelector<HTMLElement>(next)?.focus()
         }}
         onInput={(event) => {
           if (locked.current) return
@@ -223,6 +247,9 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
               id="name"
               aria-label="Your signature"
               type="text"
+              autoComplete="name"
+              autoCapitalize="words"
+              enterKeyHint="next"
               placeholder="Sign your name"
               maxLength={56}
               pattern=".*\S.*"
@@ -236,6 +263,7 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
                 id="email"
                 autoComplete="email"
                 autoCapitalize="none"
+                enterKeyHint="next"
                 spellCheck={false}
                 placeholder="Where can we write back?"
                 maxLength={254}
@@ -287,4 +315,3 @@ export function Reply({ active, motion, ink, stamp, onStamp, onEdit, onSeal, edi
     </section>
   )
 }
-

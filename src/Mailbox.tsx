@@ -270,7 +270,19 @@ function Reader({ mailReady, letter, onUpdate, onExpire, onClose }: ReaderProps)
           <button type="button" onClick={close} disabled={busy}>
             ← Mailbox
           </button>
-          <button type="button" className="mb-jump" onClick={() => review.current?.focus()}>
+          <button
+            type="button"
+            className="mb-jump"
+            disabled={busy}
+            onClick={() => {
+              const status = review.current
+              if (!status) return
+              status.focus({ preventScroll: true })
+              // Keep the name in view unless a long address pushes the select off screen.
+              status.form?.scrollIntoView({ block: 'start' })
+              status.scrollIntoView({ block: 'nearest' })
+            }}
+          >
             Review ↓
           </button>
         </div>
@@ -427,6 +439,7 @@ export default function Mailbox({ mailReady, reviewer, onLogout, onExpire }: Pro
   const [filter, setFilter] = useState('')
   const [offset, setOffset] = useState(0)
   const [revision, setRevision] = useState(0)
+  const [showPlaces, setShowPlaces] = useState(false)
   const [results, setResults] = useState<Results | null>(null)
   const [error, setError] = useState(false)
   const [active, setActive] = useState<Letter | null>(null)
@@ -557,13 +570,24 @@ export default function Mailbox({ mailReady, reviewer, onLogout, onExpire }: Pro
             : results && letterCount(results, offset)}
       </div>
       {results && (
-        <section className="mb-locations" aria-labelledby="mb-locations-title">
+        <button
+          className="mb-places-toggle"
+          type="button"
+          aria-expanded={showPlaces}
+          aria-controls="mb-locations"
+          onClick={() => setShowPlaces((shown) => !shown)}
+        >
+          Where applicants are from
+        </button>
+      )}
+      {results && (
+        <section id="mb-locations" className="mb-locations" aria-labelledby="mb-locations-title">
           <div className="mb-locations-heading">
             <div>
               <h2 id="mb-locations-title">Where applicants are from</h2>
               <p>Most common places shared by applicants. No street addresses are requested.</p>
             </div>
-            <span>Top {results.places.length} locations</span>
+            {results.places.length > 1 && <span>Top {results.places.length} locations</span>}
           </div>
           {results.places.length ? (
             <ol className="mb-location-list">
@@ -672,4 +696,3 @@ export default function Mailbox({ mailReady, reviewer, onLogout, onExpire }: Pro
     </div>
   )
 }
-

@@ -37,3 +37,53 @@
   text-underline-offset: 4px;
   outline-color: var(--red);
 }
+
+.preview-empty {
+  min-height: 90svh;
+  text-align: center;
+}
+.preview-empty a {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  display: inline-block;
+  padding-block: 10px;
+}
+.preview-close {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 80;
+  background: #161414;
+  color: #f4e5c7;
+  padding: 8px 14px;
+  font:
+    italic 17px Georgia,
+    serif;
+  border: 1px solid #77654d;
+}
+
+@media (max-width: 560px) {
+  .correspondence .invitation h1:not(.long-salutation) {
+    --intro: clamp(32px, 12.6cqw, 44px);
+  }
+}
+
+/* The narrow screen has no side margin for a floating close button. */
+@media (max-width: 960px), (max-height: 500px) {
+  .preview-close {
+    position: static;
+    min-height: 44px;
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--cream);
+    font:
+      17px/1.3 Garamond,
+      Georgia,
+      serif;
+  }
+  .correspondence .options button {
+    min-height: 44px;
+  }
+}

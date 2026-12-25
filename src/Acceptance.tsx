@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArtDefs, EnvelopeFront, EnvelopeBack, EngravedBorder, LetterheadCrest } from './Stationery'
-import { openEnvelope } from './folds'
+import { openEnvelope, onPaperResize } from './folds'
 import { setupGold } from './gold'
 import { bindLivingPost, type LivingPost } from './living'
 import './acceptance.css'
@@ -13,7 +13,7 @@ export interface AcceptanceLetter {
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
-function Stationery({ children }: { children: ReactNode }) {
+function Stationery({ children, action }: { children: ReactNode; action?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => setupGold(canvas.current!), [])
   return (
@@ -28,6 +28,7 @@ function Stationery({ children }: { children: ReactNode }) {
             </svg>
             <span>Project X</span>
           </div>
+          {action}
         </header>
         <main id="main">{children}</main>
       </div>
@@ -101,7 +102,12 @@ function Letter({ name, message }: { name: string; message: string }) {
 }
 
 // The reviewer preview renders this same view with local data in a separate tab.
-export function AcceptanceExperience({ name, stamp, message }: AcceptanceLetter) {
+export function AcceptanceExperience({
+  name,
+  stamp,
+  message,
+  action,
+}: AcceptanceLetter & { action?: ReactNode }) {
   const [phase, setPhase] = useState<'sealed' | 'opening' | 'open'>('sealed')
   const envelope = useRef<HTMLButtonElement>(null)
   const letter = useRef<HTMLElement>(null)
@@ -150,16 +156,11 @@ export function AcceptanceExperience({ name, stamp, message }: AcceptanceLetter)
       finish()
       return
     }
-    const width = innerWidth,
-      height = innerHeight
-    const resize = () => {
-      if (width !== innerWidth || Math.abs(height - innerHeight) > 90) finish()
-    }
     const cleanup = openEnvelope(finish)
-    window.addEventListener('resize', resize)
+    const stopWatching = onPaperResize(finish)
     reduced.addEventListener('change', finish)
     return () => {
-      window.removeEventListener('resize', resize)
+      stopWatching()
       reduced.removeEventListener('change', finish)
       cleanup()
     }
@@ -174,7 +175,7 @@ export function AcceptanceExperience({ name, stamp, message }: AcceptanceLetter)
   }
 
   return (
-    <Stationery>
+    <Stationery action={action}>
       <section id="home" aria-label="A letter from Project X" hidden={isOpen}>
         <button
           id="open"
